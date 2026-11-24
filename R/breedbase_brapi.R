@@ -362,6 +362,13 @@ breedbase_locations <- function(con) {
 #' 10)` for smaller batches, `options(breedtools.breedbase_timeout = 600)` to
 #' wait longer (seconds) for each answer.
 #'
+#' Reads (searches, pages of long lists, several trials or traits) are sent
+#' 4 at a time over separate connections, which is several times faster
+#' than one by one; writes are always sent one at a time.
+#' `options(breedtools.max_connections = 1)` sends reads one by one too, for
+#' a server that struggles; a larger number reads faster from a server that
+#' can take it.
+#'
 #' @return Invisibly, a tibble with one row per name checked: `what`, `name`,
 #'   `status` (`"OK"`, `"MISSING"`, `"NEW"`, `"TAKEN"`, `"EMPTY"` or `"REPEATED"`) and
 #'   `suggestion`. Its attribute `"ok"` is `TRUE` when nothing needs fixing.
@@ -829,9 +836,11 @@ save_breedbase <- function(design, con = NULL, program = NULL, folder = NULL, tr
 
   # A trial that exists without plots was left by an earlier save that was
   # cut off (e.g. a server timeout): the plots are added to it.
+  study_names <- vapply(studies, function(s) s$study$studyName, character(1))
+  existing_ids <- vapply(bb_find_studies_info(con, study_names), `[[`, character(1), "id")
   for (i in seq_along(studies)) {
-    name <- studies[[i]]$study$studyName
-    existing_id <- bb_find_study(con, name)
+    name <- study_names[i]
+    existing_id <- existing_ids[i]
     if (!is.na(existing_id)) {
       if (bb_count_plots(con, existing_id) > 0) {
         stop("A trial named '", name, "' already exists in Breedbase. Choose another `trial_name`.", call. = FALSE)
@@ -957,13 +966,56 @@ bb_status_message <- function(body) {
 # Perform a request and return the parsed JSON body; turn HTTP and BrAPI
 # errors into readable messages.
 bb_perform <- function(req, what) {
+  resp <- tryCatch(httr2::req_perform(bb_prepare(req)), error = function(e) e)
+  bb_parse(resp, what)
+}
+
+bb_prepare <- function(req) {
   req <- httr2::req_error(req, is_error = function(resp) FALSE)
   req <- httr2::req_user_agent(req, "breedtools (R package)")
-  req <- httr2::req_timeout(req, getOption("breedtools.breedbase_timeout", 300))
-  resp <- tryCatch(httr2::req_perform(req), error = function(e) {
-    bb_stop(paste0("Could not ", what, ": ", conditionMessage(e)), code = NA_integer_,
-            busy = grepl("timeout|timed out", conditionMessage(e), ignore.case = TRUE))
+  # Breedbase sites answer with HTTP/1.1: without this, curl waits to share
+  # one connection (HTTP/2 style) and parallel requests run one by one.
+  req <- httr2::req_options(req, pipewait = 0L)
+  httr2::req_timeout(req, getOption("breedtools.breedbase_timeout", 300))
+}
+
+# Number of requests sent to Breedbase at the same time by the read calls
+# (searches, pages of a list). Writes are always sent one at a time.
+bb_max_active <- function() {
+  n <- suppressWarnings(as.integer(getOption("breedtools.max_connections", 4L)))
+  if (length(n) != 1 || is.na(n) || n < 1L) 1L else n
+}
+
+# Perform several independent requests together over a few connections
+# (`breedtools.max_connections`) and return their parsed bodies in order.
+# With `errors = "return"`, a failed request gives its breedbase_error in
+# place of the body instead of stopping, so the caller can retry it.
+bb_perform_many <- function(reqs, what, errors = c("stop", "return")) {
+  errors <- match.arg(errors)
+  if (!length(reqs)) return(list())
+  what <- rep_len(what, length(reqs))
+  n <- bb_max_active()
+  resps <- if (length(reqs) == 1L || n == 1L) {
+    lapply(reqs, function(r) tryCatch(httr2::req_perform(bb_prepare(r)), error = function(e) e))
+  } else {
+    httr2::req_perform_parallel(lapply(reqs, bb_prepare), on_error = "continue", progress = FALSE,
+                                max_active = n)
+  }
+  lapply(seq_along(resps), function(i) {
+    if (errors == "stop") return(bb_parse(resps[[i]], what[i]))
+    tryCatch(bb_parse(resps[[i]], what[i]), breedbase_error = function(e) e)
   })
+}
+
+# Parsed JSON body of a response; HTTP, network and BrAPI errors become
+# breedbase_error conditions with readable messages.
+bb_parse <- function(resp, what) {
+  if (inherits(resp, "error")) {
+    msg <- conditionMessage(resp)
+    if (!is.null(resp$parent)) msg <- paste(msg, conditionMessage(resp$parent))
+    bb_stop(paste0("Could not ", what, ": ", msg), code = NA_integer_,
+            busy = grepl("timeout|timed out", msg, ignore.case = TRUE))
+  }
   body <- tryCatch(httr2::resp_body_json(resp, simplifyVector = FALSE), error = function(e) NULL)
   code <- httr2::resp_status(resp)
   if (code >= 400) {
@@ -998,16 +1050,42 @@ bb_request <- function(con, path) {
 
 # GET all pages of a BrAPI list call.
 bb_get_all <- function(con, path, query = list(), page_size = 1000) {
+  bb_get_all_many(con, path, list(query), page_size = page_size)[[1]]
+}
+
+# GET all pages of several BrAPI list calls: the first page of every call
+# together, then all the remaining pages together. `paths` and `queries`
+# are recycled to the same length. With `errors = "return"`, a call that
+# fails gives its breedbase_error in place of its data.
+bb_get_all_many <- function(con, paths, queries = list(list()), page_size = 1000,
+                            errors = c("stop", "return")) {
   bb_require_httr2()
-  out <- list()
-  page <- 0
-  repeat {
-    req <- do.call(httr2::req_url_query, c(list(bb_request(con, path)), query, list(page = page, pageSize = page_size)))
-    body <- bb_perform(req, what = paste("read", path))
-    out <- c(out, body$result$data %||% list())
-    total_pages <- body$metadata$pagination$totalPages %||% 1
-    page <- page + 1
-    if (page >= total_pages) break
+  errors <- match.arg(errors)
+  n <- max(length(paths), length(queries))
+  if (!n) return(list())
+  paths <- rep_len(as.list(paths), n)
+  queries <- rep_len(queries, n)
+  page_req <- function(i, page) {
+    do.call(httr2::req_url_query, c(list(bb_request(con, paths[[i]])), queries[[i]],
+                                     list(page = page, pageSize = page_size)))
+  }
+  what <- vapply(paths, function(p) paste("read", sub("/[^/]*$", "", p)), character(1))
+  first <- bb_perform_many(lapply(seq_len(n), page_req, page = 0), what, errors = errors)
+  out <- lapply(first, function(b) if (inherits(b, "breedbase_error")) b else b$result$data %||% list())
+  more <- do.call(rbind, c(list(matrix(integer(0), ncol = 2)), lapply(seq_len(n), function(i) {
+    if (inherits(first[[i]], "breedbase_error")) return(NULL)
+    pages <- as.integer(first[[i]]$metadata$pagination$totalPages %||% 1)
+    if (is.na(pages) || pages <= 1L) return(NULL)
+    cbind(i, seq_len(pages - 1L))
+  })))
+  if (nrow(more)) {
+    rest <- bb_perform_many(lapply(seq_len(nrow(more)), function(k) page_req(more[k, 1], more[k, 2])),
+                            what[more[, 1]], errors = errors)
+    for (k in seq_len(nrow(more))) {
+      i <- more[k, 1]
+      if (inherits(out[[i]], "breedbase_error")) next
+      out[[i]] <- if (inherits(rest[[k]], "breedbase_error")) rest[[k]] else c(out[[i]], rest[[k]]$result$data %||% list())
+    }
   }
   out
 }
@@ -1125,39 +1203,47 @@ bb_search_names <- function(con, entity, field, name_field, names, batch, label,
   batches <- 0L
   retries <- 0L
   if (show) bar$start(length(queue), batch)
+  body_of <- function(chunk) stats::setNames(list(as.list(chunk), length(chunk) * 2), c(field, "pageSize"))
+  # Batches are sent a few at a time (`breedtools.max_connections`); a batch
+  # the server was too slow for is split and put back at the front.
   while (length(queue)) {
-    chunk <- queue[[1]]
-    queue <- queue[-1]
-    data <- tryCatch(
-      bb_search(con, entity, stats::setNames(list(as.list(chunk), length(chunk) * 2), c(field, "pageSize"))),
-      breedbase_error = function(e) {
-        if (!isTRUE(e$busy)) stop(e)
-        retries <<- retries + 1L
+    wave <- queue[seq_len(min(bb_max_active(), length(queue)))]
+    queue <- queue[-seq_along(wave)]
+    results <- bb_search_many(con, entity, lapply(wave, body_of), errors = "return")
+    split_again <- list()
+    for (w in seq_along(wave)) {
+      chunk <- wave[[w]]
+      data <- results[[w]]
+      if (inherits(data, "breedbase_error")) {
+        if (!isTRUE(data$busy)) stop(data)
+        retries <- retries + 1L
         if (length(chunk) == 1) {
           if (show) bar$note(sprintf("server slow on '%s': waiting and trying once more", chunk))
           Sys.sleep(5 * pause)
-          return(tryCatch(bb_search(con, entity, stats::setNames(list(list(chunk), 2), c(field, "pageSize"))),
-                          breedbase_error = function(e2) {
-                            stop(conditionMessage(e2), ". The server is too slow or busy at the moment: ",
-                                 "try again later, or ask its administrators.", call. = FALSE)
-                          }))
+          data <- tryCatch(bb_search(con, entity, body_of(chunk)), breedbase_error = function(e2) {
+            stop(conditionMessage(e2), ". The server is too slow or busy at the moment: ",
+                 "try again later, or ask its administrators.", call. = FALSE)
+          })
+        } else {
+          if (show) bar$note(sprintf("server slow: splitting a batch of %d into two of %d and %d",
+                                     length(chunk), ceiling(length(chunk) / 2), length(chunk) %/% 2))
+          half <- ceiling(length(chunk) / 2)
+          split_again <- c(split_again, list(chunk[seq_len(half)], chunk[-seq_len(half)]))
+          next
         }
-        if (show) bar$note(sprintf("server slow: splitting a batch of %d into two of %d and %d",
-                                   length(chunk), ceiling(length(chunk) / 2), length(chunk) %/% 2))
-        Sys.sleep(pause)
-        half <- ceiling(length(chunk) / 2)
-        queue <<- c(list(chunk[seq_len(half)], chunk[-seq_len(half)]), queue)
-        NULL
       }
-    )
-    if (is.null(data)) next
-    found <- c(found, vapply(data, function(x) as.character(x[[name_field]] %||% NA_character_), character(1)))
-    if (!is.null(id_field)) {
-      found_ids <- c(found_ids, vapply(data, function(x) as.character(x[[id_field]] %||% NA_character_), character(1)))
+      found <- c(found, vapply(data, function(x) as.character(x[[name_field]] %||% NA_character_), character(1)))
+      if (!is.null(id_field)) {
+        found_ids <- c(found_ids, vapply(data, function(x) as.character(x[[id_field]] %||% NA_character_), character(1)))
+      }
+      done <- done + length(chunk)
+      batches <- batches + 1L
+      if (show) bar$update(batches, batches + length(split_again) + length(queue), done)
     }
-    done <- done + length(chunk)
-    batches <- batches + 1L
-    if (show) bar$update(batches, batches + length(queue), done)
+    if (length(split_again)) {
+      Sys.sleep(pause)
+      queue <- c(split_again, queue)
+    }
   }
   if (show) bar$finish(batches, retries)
   if (!is.null(id_field)) {
@@ -1241,11 +1327,29 @@ bb_study_exists <- function(con, name) {
 # BrAPI search: POST /search/<entity>; the results come back directly or via
 # a searchResultsDbId to GET.
 bb_search <- function(con, entity, body) {
-  res <- bb_post(con, paste0("search/", entity), body, what = paste("search", entity))
-  if (!is.null(res$result$searchResultsDbId)) {
-    return(bb_get_all(con, paste0("search/", entity, "/", res$result$searchResultsDbId)))
+  bb_search_many(con, entity, list(body))[[1]]
+}
+
+# Several searches of one entity, sent together: all the POSTs, then all the
+# result pages. With `errors = "return"`, a search that fails gives its
+# breedbase_error in place of its data.
+bb_search_many <- function(con, entity, bodies, errors = c("stop", "return")) {
+  bb_require_httr2()
+  errors <- match.arg(errors)
+  if (!length(bodies)) return(list())
+  reqs <- lapply(bodies, function(b) {
+    httr2::req_method(httr2::req_body_json(bb_request(con, paste0("search/", entity)), b,
+                                           auto_unbox = TRUE, null = "null"), "POST")
+  })
+  posted <- bb_perform_many(reqs, paste("search", entity), errors = errors)
+  out <- lapply(posted, function(r) if (inherits(r, "breedbase_error")) r else r$result$data %||% list())
+  deferred <- which(vapply(posted, function(r) !inherits(r, "breedbase_error") && !is.null(r$result$searchResultsDbId),
+                           logical(1)))
+  if (length(deferred)) {
+    paths <- vapply(posted[deferred], function(r) paste0("search/", entity, "/", r$result$searchResultsDbId), character(1))
+    out[deferred] <- bb_get_all_many(con, paths, errors = errors)
   }
-  res$result$data %||% list()
+  out
 }
 
 # Create a folder (a BrAPI trial) in the program and return its id. A folder

@@ -1753,3 +1753,65 @@ test_that("plot coordinates are saved after the plots and read back", {
     expect_error(save_breedbase_coordinates(rc, con, trial_name = "LATER_2026"), "no plot coordinates")
   })
 })
+
+test_that("reads are sent together: all pages, in order, and the same result with one connection", {
+  skip_if_not_installed("httr2")
+  # A list call with 3 pages of 2 items, and a second call with 1 page.
+  paged <- function(req) {
+    url <- httr2::url_parse(req$url)
+    page <- as.integer(url$query$page)
+    if (grepl("/brapi/v2/things$", url$path)) {
+      data <- list(list(id = 2 * page + 1), list(id = 2 * page + 2))
+      return(httr2::response_json(200, body = list(metadata = list(pagination = list(totalPages = 3)),
+                                                   result = list(data = data))))
+    }
+    if (grepl("/brapi/v2/fails$", url$path)) return(httr2::response(504))
+    httr2::response_json(200, body = list(metadata = list(pagination = list(totalPages = 1)),
+                                          result = list(data = list(list(id = "only")))))
+  }
+  con <- structure(list(url = "https://bb.example.org", token = "TOKEN123"), class = "breedbase_connection")
+  httr2::with_mocked_responses(paged, {
+    res <- bb_get_all_many(con, c("things", "other"), page_size = 2)
+    expect_equal(vapply(res[[1]], function(x) as.character(x$id), ""), as.character(1:6))
+    expect_equal(res[[2]][[1]]$id, "only")
+    expect_equal(bb_get_all(con, "things", page_size = 2), res[[1]])
+    # A failed call: stop, or return its error so the others are kept.
+    expect_error(bb_get_all_many(con, c("other", "fails")), "HTTP 504")
+    kept <- bb_get_all_many(con, c("other", "fails"), errors = "return")
+    expect_equal(kept[[1]][[1]]$id, "only")
+    expect_s3_class(kept[[2]], "breedbase_error")
+    expect_true(kept[[2]]$busy)
+  })
+
+  # Reading phenotypes of several trials gives the same table with 1 or 4 connections.
+  sites <- c("Ibadan", "Ikenne", "Ubiaja")
+  fake <- fake_breedbase(accessions = c(paste0("G", 1:108), paste0("C", 1:4)))
+  read_with <- function(n) {
+    old <- options(breedtools.max_connections = n)
+    on.exit(options(old))
+    capture_msgs(p <- breedbase_phenotypes(con, trials = paste0("P_", sites), traits = "fresh root yield"))
+    p
+  }
+  httr2::with_mocked_responses(fake$mock, {
+    con <- suppressMessages(breedbase_login("https://bb.example.org", "jdoe", password = "secret"))
+    for (i in seq_along(sites)) {
+      d <- augmented_row_column_design(paste0("G", 1:108), paste0("C", 1:4), 12, 12, 4, 4, n_candidates = 5, seed = i)
+      capture_msgs(save_breedbase(d, con, program = "IITA", trial_name = paste0("P_", sites[i]), year = 2026,
+                                  location = sites[i], confirm = FALSE, description = "x"))
+      sheet <- phenotype_template(d, paste0("P_", sites[i]), traits = "fresh root yield", location = sites[i])
+      sheet$`fresh root yield` <- seq_len(nrow(sheet)) + 1000 * i
+      capture_msgs(save_breedbase_phenotypes(sheet, con, confirm = FALSE, refresh = FALSE))
+    }
+    one <- read_with(1)
+    four <- read_with(4)
+    expect_identical(one, four)
+    expect_equal(nrow(four), 3 * 144)
+    expect_equal(unique(four$trial_name), paste0("P_", sites))
+    expect_equal(as.vector(four$`fresh root yield`[four$trial_name == "P_Ikenne"][order(four$plots[four$trial_name == "P_Ikenne"])]),
+                 2000 + seq_len(144))
+    # All trials are found with one study search.
+    n0 <- length(Filter(function(r) r$path == "search/studies", fake$state$requests))
+    read_with(4)
+    expect_equal(length(Filter(function(r) r$path == "search/studies", fake$state$requests)) - n0, 1)
+  })
+})

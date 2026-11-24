@@ -618,7 +618,11 @@ breedbase_trial_plots <- function(con, trial_name) {
   if (!inherits(con, "breedbase_connection")) stop("`con` must come from breedbase_login().", call. = FALSE)
   id <- bb_find_study(con, trial_name)
   if (is.na(id)) stop("Trial '", trial_name, "' was not found in Breedbase.", call. = FALSE)
-  pl <- bb_get_all(con, "observationunits", list(studyDbId = id, observationUnitLevelName = "plot"))
+  bb_plot_table(bb_get_all(con, "observationunits", list(studyDbId = id, observationUnitLevelName = "plot")))
+}
+
+# Plot table of BrAPI observation units (one trial), ordered by plot number.
+bb_plot_table <- function(pl) {
   level <- function(p, name) {
     rel <- Filter(function(r) identical(r$levelName, name), p$observationUnitPosition$observationLevelRelationships %||% list())
     if (length(rel)) suppressWarnings(as.integer(rel[[1]]$levelCode)) else NA_integer_
@@ -1470,11 +1474,20 @@ breedbase_analysis_plots <- function(con, analysis_name) {
   if (!length(trait_ids)) stop("Analysis '", analysis_name, "' has no trait values.", call. = FALSE)
   traits <- names(trait_ids)
   rows <- list()
-  for (t in traits) {
-    tid <- trait_ids[[t]]
-    body <- bb_ajax_get(con, paste0("ajax/breeders/trial/", id, "/trait_phenotypes"),
-                        query = list(display = "analysis_instance", trait = tid),
-                        what = paste0("read the values of '", t, "' in the analysis"))
+  # The values of all traits are read together.
+  reqs <- lapply(traits, function(t) {
+    do.call(httr2::req_url_query, c(list(bb_ajax_request(con, paste0("ajax/breeders/trial/", id, "/trait_phenotypes"))),
+                                    list(display = "analysis_instance", trait = trait_ids[[t]],
+                                         sgn_session_id = con$token, .multi = "explode")))
+  })
+  bodies <- bb_perform_many(reqs, paste0("read the values of '", traits, "' in the analysis"))
+  for (i in seq_along(traits)) {
+    t <- traits[i]
+    body <- bodies[[i]]
+    if (is.list(body) && !is.null(names(body)) && !is.null(body$error)) {
+      bb_stop(paste0("Could not read the values of '", t, "' in the analysis: ",
+                     paste(unlist(body$error), collapse = "; ")), code = 400L)
+    }
     m <- body$data
     if (length(m) < 2) next
     header <- vapply(m[[1]], function(x) as.character(x %||% NA), character(1))

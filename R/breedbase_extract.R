@@ -41,21 +41,27 @@ breedbase_phenotypes <- function(con, trials, traits) {
     stop("Trait(s) not found in Breedbase: ", paste0("'", traits[is.na(ids)], "'", collapse = ", "),
          ". Use the trait name as shown in Breedbase.", call. = FALSE)
   }
-  info <- lapply(trials, function(t) bb_find_study_info(con, t))
+  info <- bb_find_studies_info(con, trials)
   missing <- trials[vapply(info, function(x) is.na(x$id), logical(1))]
   if (length(missing)) {
     stop("Trial(s) not found in Breedbase: ", paste0("'", missing, "'", collapse = ", "), ".", call. = FALSE)
   }
+  study_ids <- vapply(info, `[[`, character(1), "id")
+
+  # The plots and the values of all trials are read together.
+  plots <- bb_get_all_many(con, "observationunits",
+                           lapply(study_ids, function(id) list(studyDbId = id, observationUnitLevelName = "plot")))
+  values <- bb_search_many(con, "observations", lapply(seq_along(trials), function(k) list(
+    studyDbIds = list(study_ids[[k]]),
+    observationVariableDbIds = as.list(unname(ids)),
+    observationLevel = list("plot"),
+    pageSize = max(1000L, 2L * length(plots[[k]]) * length(traits))
+  )))
 
   out <- list()
   for (k in seq_along(trials)) {
-    pl <- breedbase_trial_plots(con, trials[k])
-    obs <- bb_search(con, "observations", list(
-      studyDbIds = list(info[[k]]$id),
-      observationVariableDbIds = as.list(unname(ids)),
-      observationLevel = list("plot"),
-      pageSize = max(1000L, 2L * nrow(pl) * length(traits))
-    ))
+    pl <- bb_plot_table(plots[[k]])
+    obs <- values[[k]]
     unit <- vapply(obs, function(o) as.character(o$observationUnitName %||% NA), character(1))
     var <- vapply(obs, function(o) as.character(o$observationVariableDbId %||% NA), character(1))
     val <- suppressWarnings(as.numeric(vapply(obs, function(o) as.character(o$value %||% NA), character(1))))
@@ -82,16 +88,29 @@ breedbase_phenotypes <- function(con, trials, traits) {
   res
 }
 
-# Id, location and year of a trial (BrAPI study) by name.
-bb_find_study_info <- function(con, name) {
-  hit <- list()
-  for (nm in unique(c(name, bb_clean_name(name, quiet = TRUE)))) {
-    data <- bb_search(con, "studies", list(studyNames = list(nm), pageSize = 10))
-    hit <- Filter(function(x) identical(x$studyName, nm), data)
-    if (length(hit)) break
+# Id, location and year of trials by name: one search for all the names as
+# given and, for names not found, one for the names breedtools saves
+# (spaces replaced with "_").
+bb_find_studies_info <- function(con, names) {
+  none <- list(id = NA_character_, location = NA_character_, year = NA_character_)
+  out <- rep(list(none), length(names))
+  lookup <- function(todo, as_saved) {
+    want <- if (as_saved) bb_clean_name(names[todo], quiet = TRUE) else names[todo]
+    keep <- if (as_saved) want != names[todo] else rep(TRUE, length(todo))
+    todo <- todo[keep]
+    want <- want[keep]
+    if (!length(todo)) return(invisible())
+    data <- bb_search(con, "studies", list(studyNames = as.list(unique(want)), pageSize = 10 * length(unique(want))))
+    for (k in seq_along(todo)) {
+      hit <- Filter(function(x) identical(x$studyName, want[k]), data)
+      if (length(hit)) {
+        h <- hit[[1]]
+        out[[todo[k]]] <<- list(id = as.character(h$studyDbId %||% NA), location = as.character(h$locationName %||% NA),
+                                year = as.character(unlist(h$seasons)[1] %||% NA))
+      }
+    }
   }
-  if (!length(hit)) return(list(id = NA_character_, location = NA_character_, year = NA_character_))
-  h <- hit[[1]]
-  list(id = as.character(h$studyDbId %||% NA), location = as.character(h$locationName %||% NA),
-       year = as.character(unlist(h$seasons)[1] %||% NA))
+  lookup(seq_along(names), FALSE)
+  lookup(which(vapply(out, function(x) is.na(x$id), logical(1))), TRUE)
+  out
 }

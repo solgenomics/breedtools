@@ -70,6 +70,13 @@ duplicates). If a save is cut off anyway, run \code{\link[=save_breedbase]{save_
 an existing folder is used, and a trial left without plots gets its plots.
 Settings: \code{options(breedtools.write_wait = 30, breedtools.write_checks = 10)}. Settings: \code{options(breedtools.germplasm_batch = 10)} for smaller batches, \code{options(breedtools.breedbase_timeout = 600)} to
 wait longer (seconds) for each answer.
+
+Reads (searches, pages of long lists, several trials or traits) are sent
+4 at a time over separate connections, which is several times faster
+than one by one; writes are always sent one at a time.
+\code{options(breedtools.max_connections = 1)} sends reads one by one too, for
+a server that struggles; a larger number reads faster from a server that
+can take it.
 }
 
 \examples{

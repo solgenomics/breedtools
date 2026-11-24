@@ -5,7 +5,7 @@ storage in Breedbase, in one reproducible R workflow. Reuse the same
 design, plot identifiers and trait names at each step, so there is less
 manual reformatting between your database, field sheets and analysis.
 
-![Workflow: connect to Breedbase, check database names, design a trial, export field and trait files, collect offline with Field Book, save phenotypes, analyse and save results.](man/figures/README-workflow.svg)
+![Workflow: design the trial, collect offline with Field Book, save raw phenotypes, photos and genotypes (VCF or DArTseq), then check, analyse and save the results to Breedbase, loading each back when needed. Every save can be checked first with dry_run = TRUE.](man/figures/README-workflow.svg)
 
 New to the package? The [getting-started tutorial](https://solgenomics.github.io/breedtools/articles/getting-started.html)
 follows one trial through this complete workflow, with an example you can
@@ -17,8 +17,11 @@ run offline and optional steps for saving to your database.
   'SpATS') and several trials together (two-stage or single-stage).
 - **Group environments** that rank genotypes alike (Lin, 1982) and draw
   them on a map.
-- **Save** trials, phenotypes and analysis results to 'Breedbase'
-  through BrAPI.
+- **Save** trials, raw phenotypes, Field Book photos, genotypes (VCF or
+  DArTseq) and analysis results to 'Breedbase'; load trials, phenotypes
+  and analyses back. Run any save with `dry_run = TRUE` to check all names
+  first; an upload that is cut off continues where it stopped when run
+  again.
 
 ## Installation
 
@@ -180,7 +183,46 @@ metadata is not interpreted as a trait. Field Book's
 retains only the first repeated measurement; use Database format with
 explicit plot/trait/value/timestamp mappings for repeated observations.
 
-## Analysis
+### Photos
+
+Field Book names each photo after its plot and trait
+(`<plot>_<trait>_<n>_<time>.jpg`). Copy the photos folder from the device,
+or use Field Book's exported zip, and save them on the plots of the trial:
+
+```r
+save_breedbase_images("AYT_2026_Ibadan_photos.zip", con,
+                      trials = "AYT_2026_Ibadan", dry_run = TRUE)  # check every photo first
+save_breedbase_images("AYT_2026_Ibadan_photos.zip", con,
+                      trials = "AYT_2026_Ibadan", tag = "AYT_2026")
+```
+
+The dry run lists every photo that matches no plot, with the closest plot
+names, and the photo traits Breedbase does not have. Photos already saved
+are not sent again, so a cut-off upload continues when run again.
+
+## Genotyping data (VCF or DArTseq)
+
+One call creates the genotyping project and protocol and loads the
+genotypes. A DArTseq SNP report (1-row or 2-row) is converted to VCF on the
+way. Check first: the dry run reads the file and checks every sample,
+the project and protocol names, the program, location and species, and
+lists all problems at once.
+
+```r
+save_breedbase_genotypes("DArTseq_report.csv", con,
+                         project = "DArT_2026_IITA", protocol = "DArTseq_2026",
+                         program = "IITA", year = 2026, location = "Ibadan",
+                         description = "DArTseq of the 2026 crossing block",
+                         species = "Manihot esculenta",
+                         reference_genome = "Manihot esculenta v8",
+                         facility = "DArT", sample_type = "accession",
+                         dry_run = TRUE)
+```
+
+Samples named differently in the file are renamed with
+`rename = c("<name in file>" = "<Breedbase name>")`. Run the same call
+without `dry_run` to save.
+
 
 Each design has its own analysis: ANOVA with estimable degrees of freedom,
 adjusted entry means (BLUEs) with standard errors, the mean SED and the 5%
@@ -418,6 +460,8 @@ phenotype_template(rc, traits = "fresh root yield")      # uses the stored plot 
 |---|---|
 | `breedbase_phenotypes()` | Reads phenotypes of trials by trial and trait name |
 | `save_breedbase_phenotypes()` | Saves phenotypes by plot and trait name |
+| `save_breedbase_images()` | Saves Field Book photos (folder or zip) on their plots, linked to their traits; skips photos already saved |
+| `save_breedbase_genotypes()` | Creates the genotyping project and protocol and loads a VCF or DArTseq report in one call; `dry_run = TRUE` checks every name first |
 | `save_breedbase_first_stage()` | Saves first-stage plot values as a trait of the field plots |
 | `save_breedbase_analysis()` | Saves results as a Breedbase analysis, of plots (first stage) or accessions (second stage) |
 | `analysis_plot_names()` | Shows the plot and accession names an analysis will have, before saving |

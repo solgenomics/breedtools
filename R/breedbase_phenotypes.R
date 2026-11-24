@@ -566,15 +566,13 @@ bb_search_observations <- function(con, obs) {
   units <- unique(obs$observation_unit_db_id)
   vars <- unique(obs$observation_variable_db_id)
   per_search <- max(1L, floor(getOption("breedtools.observation_batch", 500) / length(vars)))
-  out <- list()
-  for (chunk in split(units, ceiling(seq_along(units) / per_search))) {
-    out <- c(out, bb_search(con, "observations", list(
-      observationUnitDbIds = as.list(chunk),
-      observationVariableDbIds = as.list(vars),
-      pageSize = 2 * length(chunk) * length(vars)
-    )))
-  }
-  out
+  bodies <- lapply(split(units, ceiling(seq_along(units) / per_search)), function(chunk) list(
+    observationUnitDbIds = as.list(chunk),
+    observationVariableDbIds = as.list(vars),
+    pageSize = 2 * length(chunk) * length(vars)
+  ))
+  # The searches are independent: sent together, results kept in order.
+  do.call(c, c(list(list()), unname(bb_search_many(con, "observations", bodies))))
 }
 
 # POST new observations in batches. Breedbase checks each value against what

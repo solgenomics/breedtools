@@ -121,6 +121,8 @@ reference:
     contents:
       - breedbase_phenotypes
       - save_breedbase_phenotypes
+      - save_breedbase_images
+      - save_breedbase_genotypes
       - save_breedbase_first_stage
       - save_breedbase_analysis
       - analysis_plot_names

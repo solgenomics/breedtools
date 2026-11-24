@@ -1,3 +1,24 @@
+# breedtools (development version)
+
+* `save_breedbase_genotypes()` creates the genotyping project and protocol
+  and loads a VCF file or a DArTseq SNP report (1-row or 2-row, converted
+  to VCF) in one call. `dry_run = TRUE` reads the file and checks every
+  sample, the project and protocol names, the program, location and
+  species before anything is written; Breedbase has no check-only upload.
+* `save_breedbase_images()` saves photos (a folder, Field Book zip export or
+  files) on the plots of trials, linked to their traits. A dry run lists
+  every photo without a plot, with the closest plot names. Photos already
+  saved are skipped, so a cut-off upload continues when run again.
+* Faster reading from Breedbase: independent requests (batches of
+  accession and plot-name searches, pages of long lists, the plots and
+  values of several trials in `breedbase_phenotypes()`, the traits of
+  `breedbase_analysis_plots()`, and the checks of stored values when saving
+  phenotypes) are sent 4 at a time over separate connections
+  (`options(breedtools.max_connections = ...)`; 1 sends them one by one).
+  Writes are still sent one at a time. `breedbase_phenotypes()` and
+  `save_breedbase()` find all trial names in one search, and
+  `breedbase_phenotypes()` no longer searches each trial twice.
+
 # breedtools 0.1.2
 
 * `trait_template()` creates offline Field Book `.trt` files with trait
