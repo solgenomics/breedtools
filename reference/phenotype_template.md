@@ -16,7 +16,8 @@ phenotype_template(
   traits = character(0),
   plot_name_pattern = NULL,
   plot_names = NULL,
-  location = NULL
+  location = NULL,
+  output_file = NULL
 )
 ```
 
@@ -59,29 +60,38 @@ phenotype_template(
   made here with the `{location}` field (the default pattern) and the
   design has no stored plot names.
 
+- output_file:
+
+  Optional path to a `.csv` file. The table is written as UTF-8 CSV with
+  empty missing cells and no row names, ready to import in Field Book or
+  to fill in a spreadsheet.
+
 ## Value
 
 A tibble: `plot_name`, `trial_name`, `accession`, `plot_number`,
-`block`, `rep`, `row`, `col`, `is_check` and one column per trait.
+`block`, `rep`, `row`, `col`, `is_check` and one column per trait. The
+table is also returned (invisibly) when `output_file` is supplied.
 
 ## Offline collection with Field Book
 
 Export a field file with
-`utils::write.csv(phenotype_template(design, trial_name, location = location), "field.csv", row.names = FALSE, na = "")`.
+`phenotype_template(design, trial_name, location = location, output_file = "field.csv")`.
 Leave `traits` empty: the field file describes plots; use
+[`breedbase_trait_template()`](https://solgenomics.github.io/breedtools/reference/breedbase_trait_template.md)
+(trait definitions read from Breedbase) or
 [`trait_template()`](https://solgenomics.github.io/breedtools/reference/trait_template.md)
 to make a separate `.trt` file defining measurements. In Field Book,
 import the field CSV with `plot_name` as the unique identifier and
 `row`/`col` as the primary/secondary identifiers (or
 `plot_number`/`accession` for a design without coordinates). Import the
-`.trt` in Traits, then collect offline. Export in Table format with all
-imported columns. Read the CSV with `check.names = FALSE` to preserve
-trait names and supply `traits` explicitly to
-[`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md).
+`.trt` in Traits, then collect offline. Export in the Database format
+(which keeps repeated measurements), and read the export with
+[`read_fieldbook()`](https://solgenomics.github.io/breedtools/reference/read_fieldbook.md);
+its result goes to
+[`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md)
+and its photos to
+[`save_breedbase_images()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_images.md).
 Use trait names recognized by Breedbase; keep `plot_name` unchanged.
-Table exports retain only the first repeated measurement; use Field
-Book's Database export and explicit `plot`, `trait`, `value`, and
-`timestamp` mappings when repeated measurements are needed.
 
 ## Examples
 
@@ -102,4 +112,8 @@ head(sheet)
 #> 6 AYT_2026_Ib… AYT_2026   C2                  6     2     2     1     6 TRUE    
 #> # ℹ 2 more variables: `fresh root yield` <dbl>,
 #> #   `dry matter content percentage` <dbl>
+
+# A Field Book field file (plots only; traits go in a .trt file)
+path <- tempfile(fileext = ".csv")
+phenotype_template(rc, "AYT_2026", location = "Ibadan", output_file = path)
 ```

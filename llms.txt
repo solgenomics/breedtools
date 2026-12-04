@@ -5,14 +5,16 @@ storage in Breedbase, in one reproducible R workflow. Reuse the same
 design, plot identifiers and trait names at each step, so there is less
 manual reformatting between your database, field sheets and analysis.
 
-![Workflow: connect to Breedbase, check database names, design a trial,
-export field and trait files, collect offline with Field Book, save
-phenotypes, analyse and save
-results.](reference/figures/README-workflow.svg)
+![Workflow: design the trial, collect offline with Field Book, save raw
+phenotypes, photos and genotypes (VCF or DArTseq), then check, analyse
+and save the results to Breedbase, loading each back when needed. Every
+save can be checked first with dry_run =
+TRUE.](reference/figures/README-workflow.svg)
 
-Workflow: connect to Breedbase, check database names, design a trial,
-export field and trait files, collect offline with Field Book, save
-phenotypes, analyse and save results.
+Workflow: design the trial, collect offline with Field Book, save raw
+phenotypes, photos and genotypes (VCF or DArTseq), then check, analyse
+and save the results to Breedbase, loading each back when needed. Every
+save can be checked first with dry_run = TRUE.
 
 New to the package? The [getting-started
 tutorial](https://solgenomics.github.io/breedtools/articles/getting-started.html)
@@ -25,8 +27,11 @@ can run offline and optional steps for saving to your database.
   ‘SpATS’) and several trials together (two-stage or single-stage).
 - **Group environments** that rank genotypes alike (Lin, 1982) and draw
   them on a map.
-- **Save** trials, phenotypes and analysis results to ‘Breedbase’
-  through BrAPI.
+- **Save** trials, raw phenotypes, Field Book photos, genotypes (VCF or
+  DArTseq) and analysis results to ‘Breedbase’; load trials, phenotypes
+  and analyses back. Run any save with `dry_run = TRUE` to check all
+  names first; an upload that is cut off continues where it stopped when
+  run again.
 
 ## Installation
 
@@ -167,8 +172,27 @@ collect data without a BrAPI connection. Create two local files:
 ``` r
 
 # Plot metadata only; measurements are defined in the separate trait file
-field <- phenotype_template(rc, "AYT_2026_Ibadan", location = "Ibadan")
-write.csv(field, "AYT_2026_Ibadan.csv", row.names = FALSE, na = "")
+phenotype_template(rc, "AYT_2026_Ibadan", location = "Ibadan",
+                   output_file = "AYT_2026_Ibadan.csv")
+
+# Trait definitions read from Breedbase (format, range, categories,
+# description), so the names match the database before collection starts
+breedbase_trait_template(con,
+  c("fresh root yield", "dry matter content percentage|month 6"),
+  output_file = "AYT_traits.trt")
+```
+
+[`breedbase_trait_template()`](https://solgenomics.github.io/breedtools/reference/breedbase_trait_template.md)
+stops on a trait that Breedbase does not have, so a typo is caught
+before the season rather than at upload. Post-composed traits (a trait
+combined with a time point, tissue, etc.) are given by their Breedbase
+name, e.g. `"dry matter content percentage|month 6"`, and take the
+format and range of the measured trait. Without a connection, define the
+traits yourself with
+[`trait_template()`](https://solgenomics.github.io/breedtools/reference/trait_template.md):
+
+``` r
+
 trait_template(
   c("fresh root yield", "dry matter content percentage"),
   minimum = 0, maximum = c(NA, 100),
@@ -187,28 +211,81 @@ import](https://field-book.readthedocs.io/en/latest/fields.html) and
 [trait import](https://field-book.readthedocs.io/en/latest/traits.html)
 instructions.
 
-Export the observations in **Table** format with **all imported
-columns** and transfer the CSV back to your computer:
+In Field Book’s
+[export](https://field-book.readthedocs.io/en/latest/export.html),
+choose the **Database** format (it keeps repeated measurements and their
+timestamps) and **Bundle media data** to include the photos. Copy the
+exported zip to your computer, read it and save the values and photos:
 
 ``` r
 
-observed <- read.csv("AYT_2026_Ibadan_observed.csv", check.names = FALSE,
-                     colClasses = "character", na.strings = c("", "NA"))
-save_breedbase_phenotypes(observed, con, traits = "fresh root yield", dry_run = TRUE)
-save_breedbase_phenotypes(observed, con, traits = "fresh root yield")
+fb <- read_fieldbook("AYT_2026_Ibadan_export.zip")
+fb   # values, traits, plots and photos found
+
+save_breedbase_phenotypes(fb, con, dry_run = TRUE)   # check first
+save_breedbase_phenotypes(fb, con)
+
+save_breedbase_images(fb, con, trials = "AYT_2026_Ibadan", dry_run = TRUE)
+save_breedbase_images(fb, con, trials = "AYT_2026_Ibadan", tag = "AYT_2026")
 ```
 
-Keep plot names unchanged, save the trial before uploading observations,
-and use trait names that already exist in Breedbase.
-[`trait_template()`](https://solgenomics.github.io/breedtools/reference/trait_template.md)
-defines local app traits; it does not create database ontology terms.
-Always supply the measurement columns through `traits` so extra app
-metadata is not interpreted as a trait. Field Book’s [Table
-export](https://field-book.readthedocs.io/en/latest/export.html) retains
-only the first repeated measurement; use Database format with explicit
-plot/trait/value/timestamp mappings for repeated observations.
+[`read_fieldbook()`](https://solgenomics.github.io/breedtools/reference/read_fieldbook.md)
+reads a `.csv`, the exported `.zip` or a folder, in the Database or the
+Table format. It leaves out empty cells, Field Book’s `NA` and
+audio/video values. It takes photo file names out of the values and
+links each photo to the plot and trait of its row, so the file names do
+not have to be parsed. If the export has no media, give the photos
+folder copied from the device with `photo_dir = ...`. Choose traits with
+`save_breedbase_phenotypes(fb, con, traits = ...)`.
 
-## Analysis
+Keep plot names unchanged, save the trial before uploading observations,
+and use trait names that already exist in Breedbase
+([`breedbase_trait_template()`](https://solgenomics.github.io/breedtools/reference/breedbase_trait_template.md)
+checks this). Neither trait function creates database ontology terms.
+The Table format holds one value per plot and trait, so repeated
+measurements are lost; use the Database format for them.
+
+### Photos without an export
+
+Photos alone can also be saved from a folder copied from the device or a
+zip. Field Book names each photo after its plot and trait
+(`<plot>_<trait>_<n>_<time>.jpg`), and the plot is found from the name:
+
+``` r
+
+save_breedbase_images("AYT_2026_Ibadan_photos.zip", con,
+                      trials = "AYT_2026_Ibadan", dry_run = TRUE)  # check every photo first
+save_breedbase_images("AYT_2026_Ibadan_photos.zip", con,
+                      trials = "AYT_2026_Ibadan", tag = "AYT_2026")
+```
+
+The dry run lists every photo that matches no plot, with the closest
+plot names, and the photo traits Breedbase does not have. Photos already
+saved are not sent again, so a cut-off upload continues when run again.
+
+## Genotyping data (VCF or DArTseq)
+
+One call creates the genotyping project and protocol and loads the
+genotypes. A DArTseq SNP report (1-row or 2-row) is converted to VCF on
+the way. Check first: the dry run reads the file and checks every
+sample, the project and protocol names, the program, location and
+species, and lists all problems at once.
+
+``` r
+
+save_breedbase_genotypes("DArTseq_report.csv", con,
+                         project = "DArT_2026_IITA", protocol = "DArTseq_2026",
+                         program = "IITA", year = 2026, location = "Ibadan",
+                         description = "DArTseq of the 2026 crossing block",
+                         species = "Manihot esculenta",
+                         reference_genome = "Manihot esculenta v8",
+                         facility = "DArT", sample_type = "accession",
+                         dry_run = TRUE)
+```
+
+Samples named differently in the file are renamed with
+`rename = c("<name in file>" = "<Breedbase name>")`. Run the same call
+without `dry_run` to save.
 
 Each design has its own analysis: ANOVA with estimable degrees of
 freedom, adjusted entry means (BLUEs) with standard errors, the mean SED
@@ -450,8 +527,10 @@ check_reset(); check_design(rc); check_summary()
 | [`as_breedbase_design()`](https://solgenomics.github.io/breedtools/reference/as_breedbase_design.md) | Converts an agricolae field book only (column mapping) |
 | [`save_breedbase()`](https://solgenomics.github.io/breedtools/reference/save_breedbase.md) | Saves a design as a new trial with its plots and their GPS coordinates (`dry_run = TRUE` previews it) |
 | [`breedbase_trial_plots()`](https://solgenomics.github.io/breedtools/reference/breedbase_trial_plots.md) | Reads the plots of a saved trial |
-| [`phenotype_template()`](https://solgenomics.github.io/breedtools/reference/phenotype_template.md) | Makes a phenotyping sheet with the Breedbase plot names |
-| [`trait_template()`](https://solgenomics.github.io/breedtools/reference/trait_template.md) | Creates a Field Book trait table and optional `.trt` file for offline collection |
+| [`phenotype_template()`](https://solgenomics.github.io/breedtools/reference/phenotype_template.md) | Makes a phenotyping sheet with the Breedbase plot names (optionally written as a Field Book field CSV) |
+| [`breedbase_trait_template()`](https://solgenomics.github.io/breedtools/reference/breedbase_trait_template.md) | Creates a Field Book `.trt` file from trait definitions in Breedbase, including post-composed traits |
+| [`trait_template()`](https://solgenomics.github.io/breedtools/reference/trait_template.md) | Creates a Field Book trait table and optional `.trt` file without a connection |
+| [`read_fieldbook()`](https://solgenomics.github.io/breedtools/reference/read_fieldbook.md) | Reads a Field Book export (CSV, zip or folder) into values and linked photos for upload |
 
 ``` r
 
@@ -473,6 +552,8 @@ phenotype_template(rc, traits = "fresh root yield")      # uses the stored plot 
 |----|----|
 | [`breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/breedbase_phenotypes.md) | Reads phenotypes of trials by trial and trait name |
 | [`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md) | Saves phenotypes by plot and trait name |
+| [`save_breedbase_images()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_images.md) | Saves Field Book photos (folder or zip) on their plots, linked to their traits; skips photos already saved |
+| [`save_breedbase_genotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_genotypes.md) | Creates the genotyping project and protocol and loads a VCF or DArTseq report in one call; `dry_run = TRUE` checks every name first |
 | [`save_breedbase_first_stage()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_first_stage.md) | Saves first-stage plot values as a trait of the field plots |
 | [`save_breedbase_analysis()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_analysis.md) | Saves results as a Breedbase analysis, of plots (first stage) or accessions (second stage) |
 | [`analysis_plot_names()`](https://solgenomics.github.io/breedtools/reference/analysis_plot_names.md) | Shows the plot and accession names an analysis will have, before saving |
@@ -670,6 +751,10 @@ the payload, and save trials with their plots.
   : Phenotyping template with the Breedbase plot names of a design
 - [`trait_template()`](https://solgenomics.github.io/breedtools/reference/trait_template.md)
   : Create a Field Book trait file
+- [`breedbase_trait_template()`](https://solgenomics.github.io/breedtools/reference/breedbase_trait_template.md)
+  : Create a Field Book trait file from Breedbase traits
+- [`read_fieldbook()`](https://solgenomics.github.io/breedtools/reference/read_fieldbook.md)
+  : Read a Field Book export for upload to Breedbase
 
 ## Phenotypes and analysis results in Breedbase
 
@@ -680,6 +765,10 @@ analyses.
   : Read phenotypic data of trials from Breedbase
 - [`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md)
   : Save phenotypic data to Breedbase
+- [`save_breedbase_images()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_images.md)
+  : Save photos to Breedbase
+- [`save_breedbase_genotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_genotypes.md)
+  : Save genotyping data (VCF or DArTseq) to Breedbase
 - [`save_breedbase_first_stage()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_first_stage.md)
   : Save first-stage results to Breedbase as a trait of the field plots
 - [`save_breedbase_analysis()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_analysis.md)

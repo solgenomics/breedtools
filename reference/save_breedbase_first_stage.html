@@ -6,14 +6,14 @@ measured trait composed with a statistic, e.g. &quot;fresh root yield|Adjusted
 Means from Spatial Correction using SpATS R&quot;: it is found, or created
 (after you confirm) when it does not exist yet; see
 breedbase_adjusted_trait(). Or name your own traits with as_trait.
-The values are saved through BrAPI, like save_breedbase_phenotypes()."><meta property="og:description" content="Saves plot-level first-stage results (from first_stage_values()) on the
+The values are saved like save_breedbase_phenotypes() (Breedbase's upload page)."><meta property="og:description" content="Saves plot-level first-stage results (from first_stage_values()) on the
 plots of the field trial, as values of a trait made for adjusted values,
 so raw and adjusted values stay apart. By default that trait is the
 measured trait composed with a statistic, e.g. &quot;fresh root yield|Adjusted
 Means from Spatial Correction using SpATS R&quot;: it is found, or created
 (after you confirm) when it does not exist yet; see
 breedbase_adjusted_trait(). Or name your own traits with as_trait.
-The values are saved through BrAPI, like save_breedbase_phenotypes()."></head><body>
+The values are saved like save_breedbase_phenotypes() (Breedbase's upload page)."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -60,7 +60,7 @@ measured trait composed with a statistic, e.g. "fresh root yield|Adjusted
 Means from Spatial Correction using SpATS R": it is found, or created
 (after you confirm) when it does not exist yet; see
 <code><a href="breedbase_adjusted_trait.html">breedbase_adjusted_trait()</a></code>. Or name your own traits with <code>as_trait</code>.
-The values are saved through BrAPI, like <code><a href="save_breedbase_phenotypes.html">save_breedbase_phenotypes()</a></code>.</p>
+The values are saved like <code><a href="save_breedbase_phenotypes.html">save_breedbase_phenotypes()</a></code> (Breedbase's upload page).</p>
     </div>
 
     <div class="section level2">
@@ -139,6 +139,12 @@ duplicates). If a save is cut off anyway, run <code><a href="save_breedbase.html
 an existing folder is used, and a trial left without plots gets its plots.
 Settings: <code>options(breedtools.write_wait = 30, breedtools.write_checks = 10)</code>. Settings: <code>options(breedtools.germplasm_batch = 10)</code> for smaller batches, <code>options(breedtools.breedbase_timeout = 600)</code> to
 wait longer (seconds) for each answer.</p>
+<p>Reads (searches, pages of long lists, several trials or traits) are sent
+4 at a time over separate connections, which is several times faster
+than one by one; writes are always sent one at a time.
+<code>options(breedtools.max_connections = 1)</code> sends reads one by one too, for
+a server that struggles; a larger number reads faster from a server that
+can take it.</p>
     </div>
 
     <div class="section level2">

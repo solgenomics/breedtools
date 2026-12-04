@@ -8,9 +8,9 @@ the measured trait composed with a statistic, e.g. "fresh root
 yield\|Adjusted Means from Spatial Correction using SpATS R": it is
 found, or created (after you confirm) when it does not exist yet; see
 [`breedbase_adjusted_trait()`](https://solgenomics.github.io/breedtools/reference/breedbase_adjusted_trait.md).
-Or name your own traits with `as_trait`. The values are saved through
-BrAPI, like
-[`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md).
+Or name your own traits with `as_trait`. The values are saved like
+[`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md)
+(Breedbase's upload page).
 
 ## Usage
 
@@ -99,6 +99,13 @@ its plots. Settings:
 Settings: `options(breedtools.germplasm_batch = 10)` for smaller
 batches, `options(breedtools.breedbase_timeout = 600)` to wait longer
 (seconds) for each answer.
+
+Reads (searches, pages of long lists, several trials or traits) are sent
+4 at a time over separate connections, which is several times faster
+than one by one; writes are always sent one at a time.
+`options(breedtools.max_connections = 1)` sends reads one by one too,
+for a server that struggles; a larger number reads faster from a server
+that can take it.
 
 ## Examples
 

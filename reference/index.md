@@ -154,6 +154,10 @@ the payload, and save trials with their plots.
   : Phenotyping template with the Breedbase plot names of a design
 - [`trait_template()`](https://solgenomics.github.io/breedtools/reference/trait_template.md)
   : Create a Field Book trait file
+- [`breedbase_trait_template()`](https://solgenomics.github.io/breedtools/reference/breedbase_trait_template.md)
+  : Create a Field Book trait file from Breedbase traits
+- [`read_fieldbook()`](https://solgenomics.github.io/breedtools/reference/read_fieldbook.md)
+  : Read a Field Book export for upload to Breedbase
 
 ## Phenotypes and analysis results in Breedbase
 
@@ -164,6 +168,10 @@ analyses.
   : Read phenotypic data of trials from Breedbase
 - [`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md)
   : Save phenotypic data to Breedbase
+- [`save_breedbase_images()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_images.md)
+  : Save photos to Breedbase
+- [`save_breedbase_genotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_genotypes.md)
+  : Save genotyping data (VCF or DArTseq) to Breedbase
 - [`save_breedbase_first_stage()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_first_stage.md)
   : Save first-stage results to Breedbase as a trait of the field plots
 - [`save_breedbase_analysis()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_analysis.md)

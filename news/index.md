@@ -1,5 +1,86 @@
 # Changelog
 
+## breedtools (development version)
+
+- [`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md)
+  (and the functions built on it) now writes through Breedbase’s
+  phenotype upload page in its Field Book format (`via = "web"`):
+  Breedbase checks the whole file and stores it in one transaction,
+  reports which values it rejects, and refreshes its phenotype cache
+  itself. That is two requests per 5000 values instead of a BrAPI
+  request per 200 values plus a cache refresh. `via = "brapi"` (or
+  `options(breedtools.phenotype_upload = "brapi")`) keeps the BrAPI
+  upload. The web route needs the website (`site_username` on
+  password-protected sites) and a curator account to replace stored
+  values.
+
+- [`read_fieldbook()`](https://solgenomics.github.io/breedtools/reference/read_fieldbook.md)
+  reads a Field Book export (CSV, zip or folder; Database or Table
+  format) into one row per value for
+  [`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md),
+  which uses it as it is. Repeated measurements keep their timestamps
+  (converted to `YYYY-MM-DD HH:MM:SS`); empty cells, `NA`, audio and
+  video are left out. Photo values are linked to the plot and trait of
+  their row and found in the export or `photo_dir`, so
+  `save_breedbase_images(fb, con)` saves them without reading plot names
+  from the file names.
+
+- [`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md)
+  checks the values against the trait definitions (numbers, minimum,
+  maximum, categories) before sending, using the trait search it already
+  makes. Breedbase rejects a whole upload for one bad value with only
+  “did not pass the checks”; every bad value is now listed with its
+  plot. Category labels (Field Book’s default export) are sent as their
+  category values.
+
+- [`breedbase_trait_template()`](https://solgenomics.github.io/breedtools/reference/breedbase_trait_template.md)
+  writes a Field Book `.trt` file from the trait definitions in
+  Breedbase (format, allowed range, categories with their labels,
+  description). Unknown trait names are reported before collection, so
+  the observations exported by Field Book upload without renaming.
+
+- [`phenotype_template()`](https://solgenomics.github.io/breedtools/reference/phenotype_template.md)
+  gains `output_file` to write the Field Book field CSV directly.
+
+- Post-composed traits (e.g. `"dry matter content percentage|month 6"`,
+  with or without `|COMP:id`) are found by name when saving and reading
+  phenotypes and images; before, only the text before the first `|` was
+  searched.
+  [`save_breedbase_first_stage()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_first_stage.md)
+  accepts a composed trait in `as_trait`.
+  [`breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/breedbase_phenotypes.md)
+  returns trait columns as plain vectors.
+
+- [`save_breedbase_genotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_genotypes.md)
+  creates the genotyping project and protocol and loads a VCF file or a
+  DArTseq SNP report (1-row or 2-row, converted to VCF) in one call.
+  `dry_run = TRUE` reads the file and checks every sample, the project
+  and protocol names, the program, location and species before anything
+  is written; Breedbase has no check-only upload.
+
+- [`save_breedbase_images()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_images.md)
+  saves photos (a folder, Field Book zip export or files) on the plots
+  of trials, linked to their traits. A dry run lists every photo without
+  a plot, with the closest plot names. Photos already saved are skipped,
+  so a cut-off upload continues when run again.
+
+- Faster reading from Breedbase: independent requests (batches of
+  accession and plot-name searches, pages of long lists, the plots and
+  values of several trials in
+  [`breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/breedbase_phenotypes.md),
+  the traits of
+  [`breedbase_analysis_plots()`](https://solgenomics.github.io/breedtools/reference/breedbase_analysis_plots.md),
+  and the checks of stored values when saving phenotypes) are sent 4 at
+  a time over separate connections
+  (`options(breedtools.max_connections = ...)`; 1 sends them one by
+  one). Writes are still sent one at a time.
+  [`breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/breedbase_phenotypes.md)
+  and
+  [`save_breedbase()`](https://solgenomics.github.io/breedtools/reference/save_breedbase.md)
+  find all trial names in one search, and
+  [`breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/breedbase_phenotypes.md)
+  no longer searches each trial twice.
+
 ## breedtools 0.1.2
 
 - [`trait_template()`](https://solgenomics.github.io/breedtools/reference/trait_template.md)

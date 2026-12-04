@@ -119,8 +119,15 @@ phenotypic data are saved to the same plots.
 - Offline Field Book collection:
   [`phenotype_template()`](https://solgenomics.github.io/breedtools/reference/phenotype_template.md)
   (field CSV with no trait columns),
+  [`breedbase_trait_template()`](https://solgenomics.github.io/breedtools/reference/breedbase_trait_template.md)
+  (trait definitions read from Breedbase, as `.trt`) or
   [`trait_template()`](https://solgenomics.github.io/breedtools/reference/trait_template.md)
-  (trait definitions as `.trt`)
+  (trait definitions given locally);
+  [`read_fieldbook()`](https://solgenomics.github.io/breedtools/reference/read_fieldbook.md)
+  reads the export back for
+  [`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md)
+  and
+  [`save_breedbase_images()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_images.md)
 
 - Analysis results:
   [`first_stage_values()`](https://solgenomics.github.io/breedtools/reference/first_stage_values.md)

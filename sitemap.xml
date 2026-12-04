@@ -36,6 +36,7 @@
 <url><loc>https://solgenomics.github.io/breedtools/reference/breedbase_phenotypes.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/breedbase_refresh.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/breedbase_statistics.html</loc></url>
+<url><loc>https://solgenomics.github.io/breedtools/reference/breedbase_trait_template.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/breedbase_trial_plots.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/breedtools-package.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/calculate_environment_stratification_anova.html</loc></url>
@@ -90,6 +91,7 @@
 <url><loc>https://solgenomics.github.io/breedtools/reference/print.two_stage_analysis.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/read_breedbase_excel.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/read_breedbase_file.html</loc></url>
+<url><loc>https://solgenomics.github.io/breedtools/reference/read_fieldbook.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/read_locations.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/remove_outliers.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/resolvable_row_column_design.html</loc></url>
@@ -101,6 +103,8 @@
 <url><loc>https://solgenomics.github.io/breedtools/reference/save_breedbase_analysis.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/save_breedbase_coordinates.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/save_breedbase_first_stage.html</loc></url>
+<url><loc>https://solgenomics.github.io/breedtools/reference/save_breedbase_genotypes.html</loc></url>
+<url><loc>https://solgenomics.github.io/breedtools/reference/save_breedbase_images.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/second_stage_values.html</loc></url>
 <url><loc>https://solgenomics.github.io/breedtools/reference/trait_template.html</loc></url>

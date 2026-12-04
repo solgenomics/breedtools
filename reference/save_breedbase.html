@@ -224,6 +224,12 @@ duplicates). If a save is cut off anyway, run <code>save_breedbase()</code> agai
 an existing folder is used, and a trial left without plots gets its plots.
 Settings: <code>options(breedtools.write_wait = 30, breedtools.write_checks = 10)</code>. Settings: <code>options(breedtools.germplasm_batch = 10)</code> for smaller batches, <code>options(breedtools.breedbase_timeout = 600)</code> to
 wait longer (seconds) for each answer.</p>
+<p>Reads (searches, pages of long lists, several trials or traits) are sent
+4 at a time over separate connections, which is several times faster
+than one by one; writes are always sent one at a time.
+<code>options(breedtools.max_connections = 1)</code> sends reads one by one too, for
+a server that struggles; a larger number reads faster from a server that
+can take it.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

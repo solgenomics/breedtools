@@ -2,10 +2,10 @@
 
 Uploads trait values of plots that are already in Breedbase (for example
 saved with
-[`save_breedbase()`](https://solgenomics.github.io/breedtools/reference/save_breedbase.md))
-through BrAPI. Give the plot name and the trait name with each value;
-the plots and traits are looked up in Breedbase first, and every problem
-is listed before anything is written.
+[`save_breedbase()`](https://solgenomics.github.io/breedtools/reference/save_breedbase.md)).
+Give the plot name and the trait name with each value; the plots and
+traits are looked up in Breedbase first, and every problem is listed
+before anything is written.
 
 ## Usage
 
@@ -22,7 +22,8 @@ save_breedbase_phenotypes(
   remove_empty = FALSE,
   dry_run = FALSE,
   confirm = interactive(),
-  refresh = TRUE
+  refresh = TRUE,
+  via = getOption("breedtools.phenotype_upload", "web")
 )
 ```
 
@@ -81,9 +82,15 @@ save_breedbase_phenotypes(
 
 - refresh:
 
-  Logical. After saving, refresh the phenotype cache of Breedbase so the
-  values show on the trial pages (see
+  Logical. After saving through BrAPI, refresh the phenotype cache of
+  Breedbase so the values show on the trial pages (see
   [`breedbase_refresh()`](https://solgenomics.github.io/breedtools/reference/breedbase_refresh.md)).
+  The upload page (`via = "web"`) refreshes it itself.
+
+- via:
+
+  `"web"` (Breedbase's phenotype upload page, default) or `"brapi"`. See
+  Details.
 
 ## Value
 
@@ -95,6 +102,17 @@ saving is declined, including changed values with `overwrite = FALSE`.
 
 ## Details
 
+The values are written through Breedbase's phenotype upload page in its
+Field Book format (`via = "web"`, the default): Breedbase checks the
+whole file, stores it in one transaction and refreshes its phenotype
+cache, in two requests. `via = "brapi"` sends them through BrAPI instead
+(`POST /observations` in batches, then a cache refresh); set it for a
+session with `options(breedtools.phenotype_upload = "brapi")`. The web
+route needs the website, so on sites with a web password log in with
+`site_username` (see
+[`breedbase_login()`](https://solgenomics.github.io/breedtools/reference/breedbase_login.md));
+replacing stored values (`overwrite = TRUE`) needs a curator account.
+
 The data can be wide, one row per plot and one column per trait (as made
 by
 [`phenotype_template()`](https://solgenomics.github.io/breedtools/reference/phenotype_template.md)):
@@ -105,12 +123,22 @@ by
 | AYT_2026_Ibadan_G31_1_1 | 25.4             | 31.2                          |
 
 or long, one row per value, with `trait` and `value` columns
-(`trait = "trait", value = "value"`).
+(`trait = "trait", value = "value"`). Data read by
+[`read_fieldbook()`](https://solgenomics.github.io/breedtools/reference/read_fieldbook.md)
+are used as they are: its trait, value and timestamp columns are taken,
+and `traits` chooses which traits to save.
 
 Trait names are the Breedbase names, with or without the ontology id:
 `"fresh root yield"` or `"fresh root yield|CO_334:0000013"` (the column
-names of a Breedbase phenotype download). Values are checked by
-Breedbase against the trait (e.g. numbers within the allowed range).
+names of a Breedbase phenotype download).
+
+Values are checked against the trait definitions in Breedbase before
+anything is sent, as Breedbase checks them when storing: numbers for
+numeric traits, within the minimum and maximum, and one of the
+categories for categorical traits. Breedbase rejects a whole upload for
+one bad value without saying which, so every bad value is listed here
+first. Category labels are sent as their values (e.g. `"low"` as `"1"`
+for the category `1=low`), since Field Book exports labels by default.
 
 ## Saving again (values already in Breedbase)
 
@@ -144,7 +172,8 @@ for an empty cell (e.g. an outlier set to `NA` with
 
 ## Large uploads
 
-Values are sent 200 at a time
+Through the upload page, values are sent in files of up to 5000 values
+(`options(breedtools.upload_batch = ...)`); through BrAPI, 200 at a time
 (`options(breedtools.observation_batch = 100)` to change it). On a large
 trial Breedbase can take longer than its gateway allows (HTTP 504) and
 save nothing. Then the values missing are sent again in batches half the
@@ -177,6 +206,13 @@ its plots. Settings:
 Settings: `options(breedtools.germplasm_batch = 10)` for smaller
 batches, `options(breedtools.breedbase_timeout = 600)` to wait longer
 (seconds) for each answer.
+
+Reads (searches, pages of long lists, several trials or traits) are sent
+4 at a time over separate connections, which is several times faster
+than one by one; writes are always sent one at a time.
+`options(breedtools.max_connections = 1)` sends reads one by one too,
+for a server that struggles; a larger number reads faster from a server
+that can take it.
 
 ## Examples
 

@@ -57,7 +57,7 @@
 </h1></div>
 <p>Take a breeding trial from planning to field collection, analysis and storage in Breedbase, in one reproducible R workflow. Reuse the same design, plot identifiers and trait names at each step, so there is less manual reformatting between your database, field sheets and analysis.</p>
 <div class="float">
-<img src="reference/figures/README-workflow.svg" alt="Workflow: connect to Breedbase, check database names, design a trial, export field and trait files, collect offline with Field Book, save phenotypes, analyse and save results."><div class="figcaption">Workflow: connect to Breedbase, check database names, design a trial, export field and trait files, collect offline with Field Book, save phenotypes, analyse and save results.</div>
+<img src="reference/figures/README-workflow.svg" alt="Workflow: design the trial, collect offline with Field Book, save raw phenotypes, photos and genotypes (VCF or DArTseq), then check, analyse and save the results to Breedbase, loading each back when needed. Every save can be checked first with dry_run = TRUE."><div class="figcaption">Workflow: design the trial, collect offline with Field Book, save raw phenotypes, photos and genotypes (VCF or DArTseq), then check, analyse and save the results to Breedbase, loading each back when needed. Every save can be checked first with dry_run = TRUE.</div>
 </div>
 <p>New to the package? The <a href="https://solgenomics.github.io/breedtools/articles/getting-started.html">getting-started tutorial</a> follows one trial through this complete workflow, with an example you can run offline and optional steps for saving to your database.</p>
 <ul>
@@ -68,7 +68,7 @@
 <li>
 <strong>Group environments</strong> that rank genotypes alike (Lin, 1982) and draw them on a map.</li>
 <li>
-<strong>Save</strong> trials, phenotypes and analysis results to ‘Breedbase’ through BrAPI.</li>
+<strong>Save</strong> trials, raw phenotypes, Field Book photos, genotypes (VCF or DArTseq) and analysis results to ‘Breedbase’; load trials, phenotypes and analyses back. Run any save with <code>dry_run = TRUE</code> to check all names first; an upload that is cut off continues where it stopped when run again.</li>
 </ul>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
@@ -179,28 +179,63 @@
 <p>The <a href="https://field-book.readthedocs.io/en/latest/field-book.html" class="external-link">Field Book Android app</a> can collect data without a BrAPI connection. Create two local files:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Plot metadata only; measurements are defined in the separate trait file</span></span>
-<span><span class="va">field</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/phenotype_template.html">phenotype_template</a></span><span class="op">(</span><span class="va">rc</span>, <span class="st">"AYT_2026_Ibadan"</span>, location <span class="op">=</span> <span class="st">"Ibadan"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/write.table.html" class="external-link">write.csv</a></span><span class="op">(</span><span class="va">field</span>, <span class="st">"AYT_2026_Ibadan.csv"</span>, row.names <span class="op">=</span> <span class="cn">FALSE</span>, na <span class="op">=</span> <span class="st">""</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/trait_template.html">trait_template</a></span><span class="op">(</span></span>
+<span><span class="fu"><a href="reference/phenotype_template.html">phenotype_template</a></span><span class="op">(</span><span class="va">rc</span>, <span class="st">"AYT_2026_Ibadan"</span>, location <span class="op">=</span> <span class="st">"Ibadan"</span>,</span>
+<span>                   output_file <span class="op">=</span> <span class="st">"AYT_2026_Ibadan.csv"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Trait definitions read from Breedbase (format, range, categories,</span></span>
+<span><span class="co"># description), so the names match the database before collection starts</span></span>
+<span><span class="fu"><a href="reference/breedbase_trait_template.html">breedbase_trait_template</a></span><span class="op">(</span><span class="va">con</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fresh root yield"</span>, <span class="st">"dry matter content percentage|month 6"</span><span class="op">)</span>,</span>
+<span>  output_file <span class="op">=</span> <span class="st">"AYT_traits.trt"</span><span class="op">)</span></span></code></pre></div>
+<p><code><a href="reference/breedbase_trait_template.html">breedbase_trait_template()</a></code> stops on a trait that Breedbase does not have, so a typo is caught before the season rather than at upload. Post-composed traits (a trait combined with a time point, tissue, etc.) are given by their Breedbase name, e.g. <code>"dry matter content percentage|month 6"</code>, and take the format and range of the measured trait. Without a connection, define the traits yourself with <code><a href="reference/trait_template.html">trait_template()</a></code>:</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/trait_template.html">trait_template</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fresh root yield"</span>, <span class="st">"dry matter content percentage"</span><span class="op">)</span>,</span>
 <span>  minimum <span class="op">=</span> <span class="fl">0</span>, maximum <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="cn">NA</span>, <span class="fl">100</span><span class="op">)</span>,</span>
 <span>  details <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Yield in t/ha"</span>, <span class="st">"Dry matter as a percentage"</span><span class="op">)</span>,</span>
 <span>  output_file <span class="op">=</span> <span class="st">"AYT_traits.trt"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
 <p>Transfer the CSV and <code>.trt</code> files to your device. In <strong>Fields</strong>, import the CSV using <code>plot_name</code> as the unique identifier, <code>row</code> as the primary identifier and <code>col</code> as the secondary identifier. For designs without coordinates, use <code>plot_number</code> and <code>accession</code> for navigation. In <strong>Traits &gt; Import/Export</strong>, import the <code>.trt</code> file, then collect your data. See Field Book’s <a href="https://field-book.readthedocs.io/en/latest/fields.html" class="external-link">field import</a> and <a href="https://field-book.readthedocs.io/en/latest/traits.html" class="external-link">trait import</a> instructions.</p>
-<p>Export the observations in <strong>Table</strong> format with <strong>all imported columns</strong> and transfer the CSV back to your computer:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">observed</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.csv</a></span><span class="op">(</span><span class="st">"AYT_2026_Ibadan_observed.csv"</span>, check.names <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>                     colClasses <span class="op">=</span> <span class="st">"character"</span>, na.strings <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">""</span>, <span class="st">"NA"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/save_breedbase_phenotypes.html">save_breedbase_phenotypes</a></span><span class="op">(</span><span class="va">observed</span>, <span class="va">con</span>, traits <span class="op">=</span> <span class="st">"fresh root yield"</span>, dry_run <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/save_breedbase_phenotypes.html">save_breedbase_phenotypes</a></span><span class="op">(</span><span class="va">observed</span>, <span class="va">con</span>, traits <span class="op">=</span> <span class="st">"fresh root yield"</span><span class="op">)</span></span></code></pre></div>
-<p>Keep plot names unchanged, save the trial before uploading observations, and use trait names that already exist in Breedbase. <code><a href="reference/trait_template.html">trait_template()</a></code> defines local app traits; it does not create database ontology terms. Always supply the measurement columns through <code>traits</code> so extra app metadata is not interpreted as a trait. Field Book’s <a href="https://field-book.readthedocs.io/en/latest/export.html" class="external-link">Table export</a> retains only the first repeated measurement; use Database format with explicit plot/trait/value/timestamp mappings for repeated observations.</p>
+<p>In Field Book’s <a href="https://field-book.readthedocs.io/en/latest/export.html" class="external-link">export</a>, choose the <strong>Database</strong> format (it keeps repeated measurements and their timestamps) and <strong>Bundle media data</strong> to include the photos. Copy the exported zip to your computer, read it and save the values and photos:</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fb</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_fieldbook.html">read_fieldbook</a></span><span class="op">(</span><span class="st">"AYT_2026_Ibadan_export.zip"</span><span class="op">)</span></span>
+<span><span class="va">fb</span>   <span class="co"># values, traits, plots and photos found</span></span>
+<span></span>
+<span><span class="fu"><a href="reference/save_breedbase_phenotypes.html">save_breedbase_phenotypes</a></span><span class="op">(</span><span class="va">fb</span>, <span class="va">con</span>, dry_run <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>   <span class="co"># check first</span></span>
+<span><span class="fu"><a href="reference/save_breedbase_phenotypes.html">save_breedbase_phenotypes</a></span><span class="op">(</span><span class="va">fb</span>, <span class="va">con</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu"><a href="reference/save_breedbase_images.html">save_breedbase_images</a></span><span class="op">(</span><span class="va">fb</span>, <span class="va">con</span>, trials <span class="op">=</span> <span class="st">"AYT_2026_Ibadan"</span>, dry_run <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/save_breedbase_images.html">save_breedbase_images</a></span><span class="op">(</span><span class="va">fb</span>, <span class="va">con</span>, trials <span class="op">=</span> <span class="st">"AYT_2026_Ibadan"</span>, tag <span class="op">=</span> <span class="st">"AYT_2026"</span><span class="op">)</span></span></code></pre></div>
+<p><code><a href="reference/read_fieldbook.html">read_fieldbook()</a></code> reads a <code>.csv</code>, the exported <code>.zip</code> or a folder, in the Database or the Table format. It leaves out empty cells, Field Book’s <code>NA</code> and audio/video values. It takes photo file names out of the values and links each photo to the plot and trait of its row, so the file names do not have to be parsed. If the export has no media, give the photos folder copied from the device with <code>photo_dir = ...</code>. Choose traits with <code>save_breedbase_phenotypes(fb, con, traits = ...)</code>.</p>
+<p>Keep plot names unchanged, save the trial before uploading observations, and use trait names that already exist in Breedbase (<code><a href="reference/breedbase_trait_template.html">breedbase_trait_template()</a></code> checks this). Neither trait function creates database ontology terms. The Table format holds one value per plot and trait, so repeated measurements are lost; use the Database format for them.</p>
+<div class="section level3">
+<h3 id="photos-without-an-export">Photos without an export<a class="anchor" aria-label="anchor" href="#photos-without-an-export"></a>
+</h3>
+<p>Photos alone can also be saved from a folder copied from the device or a zip. Field Book names each photo after its plot and trait (<code>&lt;plot&gt;_&lt;trait&gt;_&lt;n&gt;_&lt;time&gt;.jpg</code>), and the plot is found from the name:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/save_breedbase_images.html">save_breedbase_images</a></span><span class="op">(</span><span class="st">"AYT_2026_Ibadan_photos.zip"</span>, <span class="va">con</span>,</span>
+<span>                      trials <span class="op">=</span> <span class="st">"AYT_2026_Ibadan"</span>, dry_run <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>  <span class="co"># check every photo first</span></span>
+<span><span class="fu"><a href="reference/save_breedbase_images.html">save_breedbase_images</a></span><span class="op">(</span><span class="st">"AYT_2026_Ibadan_photos.zip"</span>, <span class="va">con</span>,</span>
+<span>                      trials <span class="op">=</span> <span class="st">"AYT_2026_Ibadan"</span>, tag <span class="op">=</span> <span class="st">"AYT_2026"</span><span class="op">)</span></span></code></pre></div>
+<p>The dry run lists every photo that matches no plot, with the closest plot names, and the photo traits Breedbase does not have. Photos already saved are not sent again, so a cut-off upload continues when run again.</p>
+</div>
 </div>
 <div class="section level2">
-<h2 id="analysis">Analysis<a class="anchor" aria-label="anchor" href="#analysis"></a>
+<h2 id="genotyping-data-vcf-or-dartseq">Genotyping data (VCF or DArTseq)<a class="anchor" aria-label="anchor" href="#genotyping-data-vcf-or-dartseq"></a>
 </h2>
+<p>One call creates the genotyping project and protocol and loads the genotypes. A DArTseq SNP report (1-row or 2-row) is converted to VCF on the way. Check first: the dry run reads the file and checks every sample, the project and protocol names, the program, location and species, and lists all problems at once.</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/save_breedbase_genotypes.html">save_breedbase_genotypes</a></span><span class="op">(</span><span class="st">"DArTseq_report.csv"</span>, <span class="va">con</span>,</span>
+<span>                         project <span class="op">=</span> <span class="st">"DArT_2026_IITA"</span>, protocol <span class="op">=</span> <span class="st">"DArTseq_2026"</span>,</span>
+<span>                         program <span class="op">=</span> <span class="st">"IITA"</span>, year <span class="op">=</span> <span class="fl">2026</span>, location <span class="op">=</span> <span class="st">"Ibadan"</span>,</span>
+<span>                         description <span class="op">=</span> <span class="st">"DArTseq of the 2026 crossing block"</span>,</span>
+<span>                         species <span class="op">=</span> <span class="st">"Manihot esculenta"</span>,</span>
+<span>                         reference_genome <span class="op">=</span> <span class="st">"Manihot esculenta v8"</span>,</span>
+<span>                         facility <span class="op">=</span> <span class="st">"DArT"</span>, sample_type <span class="op">=</span> <span class="st">"accession"</span>,</span>
+<span>                         dry_run <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
+<p>Samples named differently in the file are renamed with <code>rename = c("&lt;name in file&gt;" = "&lt;Breedbase name&gt;")</code>. Run the same call without <code>dry_run</code> to save.</p>
 <p>Each design has its own analysis: ANOVA with estimable degrees of freedom, adjusted entry means (BLUEs) with standard errors, the mean SED and the 5% LSD, or random entries (BLUPs) and ‘SpATS’ spatial models.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">field</span> <span class="op">&lt;-</span> <span class="va">rc</span><span class="op">$</span><span class="va">design</span></span>
 <span><span class="va">field</span><span class="op">$</span><span class="va">yield</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">field</span><span class="op">)</span>, <span class="fl">60</span>, <span class="fl">3</span><span class="op">)</span>   <span class="co"># your phenotypes here</span></span>
 <span><span class="fu"><a href="reference/plot_trait.html">plot_trait</a></span><span class="op">(</span><span class="va">field</span>, <span class="st">"yield"</span><span class="op">)</span>                 <span class="co"># distribution and field map</span></span>
@@ -210,7 +245,7 @@
 <span><span class="va">fit</span><span class="op">$</span><span class="va">adjusted_means</span>                         <span class="co"># all entries ranked</span></span></code></pre></div>
 <p>For trials of any design across locations, <code><a href="reference/analyze_two_stage.html">analyze_two_stage()</a></code> analyses each location first (spatial, blocks or design model) and then combines them, weighting by precision and with a random genotype-by-location interaction; <code><a href="reference/analyze_single_stage.html">analyze_single_stage()</a></code> fits everything in one model. P-rep designs have their own <code><a href="reference/analyze_augmented_prep_two_stage.html">analyze_augmented_prep_two_stage()</a></code>.</p>
 <p>The results go back to Breedbase, with the phenotypes:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/save_breedbase_phenotypes.html">save_breedbase_phenotypes</a></span><span class="op">(</span><span class="va">sheet</span>, <span class="va">con</span><span class="op">)</span>                  <span class="co"># the field sheet, filled in</span></span>
 <span><span class="va">stage1</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/first_stage_values.html">first_stage_values</a></span><span class="op">(</span><span class="va">fit</span>, <span class="va">rc</span>, trial_name <span class="op">=</span> <span class="st">"AYT_2026_Ibadan"</span>,</span>
 <span>                             location <span class="op">=</span> <span class="st">"Ibadan"</span>, trait <span class="op">=</span> <span class="st">"fresh root yield"</span><span class="op">)</span></span>
@@ -224,7 +259,7 @@
 <h2 id="environment-stratification-grouping-environments">Environment stratification (grouping environments)<a class="anchor" aria-label="anchor" href="#environment-stratification-grouping-environments"></a>
 </h2>
 <p>Before combining trials from several locations, check two things: are the error variances similar enough to analyse the trials together, and which environments rank the genotypes alike? Both run directly on a phenotype file downloaded from ‘Breedbase’. The package includes an example with four trials:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">pheno_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"breedbase_pheno.csv"</span>, package <span class="op">=</span> <span class="st">"breedtools"</span><span class="op">)</span></span>
 <span><span class="va">loc_file</span>   <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"breedbase_locations.csv"</span>, package <span class="op">=</span> <span class="st">"breedtools"</span><span class="op">)</span></span>
 <span></span>
@@ -298,7 +333,7 @@
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/design_options.html">design_options</a></span><span class="op">(</span>n_entries <span class="op">=</span> <span class="fl">100</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/augmented_row_column_layouts.html">augmented_row_column_layouts</a></span><span class="op">(</span>rows_in_field <span class="op">=</span> <span class="fl">12</span>, cols_in_field <span class="op">=</span> <span class="fl">12</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/augmented_prep_parameters.html">augmented_prep_parameters</a></span><span class="op">(</span>n_treatments <span class="op">=</span> <span class="fl">20</span>, n_locations <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></code></pre></div>
@@ -330,7 +365,7 @@
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">rc</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/augmented_row_column_design.html">augmented_row_column_design</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"G"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">108</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"C"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">4</span><span class="op">)</span>,</span>
 <span>                                  rows_in_field <span class="op">=</span> <span class="fl">12</span>, cols_in_field <span class="op">=</span> <span class="fl">12</span>,</span>
 <span>                                  rows_per_block <span class="op">=</span> <span class="fl">4</span>, cols_per_block <span class="op">=</span> <span class="fl">4</span>, seed <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
@@ -374,7 +409,7 @@
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">prep</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/augmented_prep_design.html">augmented_prep_design</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"G"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">60</span><span class="op">)</span>, locations <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"North"</span>, <span class="st">"South"</span><span class="op">)</span>,</span>
 <span>                              block_size <span class="op">=</span> <span class="fl">6</span>, field_cols <span class="op">=</span> <span class="fl">10</span>, seed <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/plot_augmented_prep_design.html">plot_augmented_prep_design</a></span><span class="op">(</span><span class="va">prep</span><span class="op">)</span></span>
@@ -413,7 +448,7 @@
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">rr</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/resolvable_row_column_design.html">resolvable_row_column_design</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"T"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">42</span><span class="op">)</span>, n_reps <span class="op">=</span> <span class="fl">3</span>,</span>
 <span>                                   rows_per_rep <span class="op">=</span> <span class="fl">6</span>, cols_per_rep <span class="op">=</span> <span class="fl">7</span>, seed <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/resolvable_row_column_efficiency.html">resolvable_row_column_efficiency</a></span><span class="op">(</span><span class="va">rr</span><span class="op">)</span></span>
@@ -470,7 +505,7 @@
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/plot_trait.html">plot_trait</a></span><span class="op">(</span><span class="va">d</span>, <span class="st">"yield"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/find_outliers.html">find_outliers</a></span><span class="op">(</span><span class="va">d</span>, <span class="st">"yield"</span><span class="op">)</span></span>
 <span><span class="va">fit2</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/analyze_two_stage.html">analyze_two_stage</a></span><span class="op">(</span><span class="va">met</span>, <span class="st">"yield"</span>, stage1 <span class="op">=</span> <span class="st">"design"</span><span class="op">)</span>  <span class="co"># met: trials stacked with a location column</span></span>
@@ -511,7 +546,7 @@
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/check_reset.html">check_reset</a></span><span class="op">(</span><span class="op">)</span>; <span class="fu"><a href="reference/check_design.html">check_design</a></span><span class="op">(</span><span class="va">rc</span><span class="op">)</span>; <span class="fu"><a href="reference/check_summary.html">check_summary</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level3">
@@ -571,15 +606,23 @@
 </tr>
 <tr>
 <td><code><a href="reference/phenotype_template.html">phenotype_template()</a></code></td>
-<td>Makes a phenotyping sheet with the Breedbase plot names</td>
+<td>Makes a phenotyping sheet with the Breedbase plot names (optionally written as a Field Book field CSV)</td>
+</tr>
+<tr>
+<td><code><a href="reference/breedbase_trait_template.html">breedbase_trait_template()</a></code></td>
+<td>Creates a Field Book <code>.trt</code> file from trait definitions in Breedbase, including post-composed traits</td>
 </tr>
 <tr>
 <td><code><a href="reference/trait_template.html">trait_template()</a></code></td>
-<td>Creates a Field Book trait table and optional <code>.trt</code> file for offline collection</td>
+<td>Creates a Field Book trait table and optional <code>.trt</code> file without a connection</td>
+</tr>
+<tr>
+<td><code><a href="reference/read_fieldbook.html">read_fieldbook()</a></code></td>
+<td>Reads a Field Book export (CSV, zip or folder) into values and linked photos for upload</td>
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/breedbase_login.html">breedbase_login</a></span><span class="op">(</span><span class="st">"https://your-breedbase.org"</span>, <span class="st">"your_username"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/breedbase_lists.html">breedbase_programs</a></span><span class="op">(</span><span class="va">con</span><span class="op">)</span></span>
 <span><span class="va">rc</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/add_plot_names.html">add_plot_names</a></span><span class="op">(</span><span class="va">rc</span>, <span class="st">"AYT_2026"</span>, location <span class="op">=</span> <span class="st">"Ibadan"</span><span class="op">)</span>       <span class="co"># see rc$design$plot_name</span></span>
@@ -611,6 +654,14 @@
 <tr>
 <td><code><a href="reference/save_breedbase_phenotypes.html">save_breedbase_phenotypes()</a></code></td>
 <td>Saves phenotypes by plot and trait name</td>
+</tr>
+<tr>
+<td><code><a href="reference/save_breedbase_images.html">save_breedbase_images()</a></code></td>
+<td>Saves Field Book photos (folder or zip) on their plots, linked to their traits; skips photos already saved</td>
+</tr>
+<tr>
+<td><code><a href="reference/save_breedbase_genotypes.html">save_breedbase_genotypes()</a></code></td>
+<td>Creates the genotyping project and protocol and loads a VCF or DArTseq report in one call; <code>dry_run = TRUE</code> checks every name first</td>
 </tr>
 <tr>
 <td><code><a href="reference/save_breedbase_first_stage.html">save_breedbase_first_stage()</a></code></td>
@@ -690,7 +741,7 @@
 </tr>
 </tbody>
 </table>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">pheno_file</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"breedbase_pheno.csv"</span>, package <span class="op">=</span> <span class="st">"breedtools"</span><span class="op">)</span></span>
 <span><span class="va">loc_file</span>   <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"breedbase_locations.csv"</span>, package <span class="op">=</span> <span class="st">"breedtools"</span><span class="op">)</span></span>
 <span><span class="va">vc</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/run_breedbase_variance_check.html">run_breedbase_variance_check</a></span><span class="op">(</span><span class="va">pheno_file</span>, trait_col <span class="op">=</span> <span class="st">"fresh root yield|CO_334:0000013"</span><span class="op">)</span></span>

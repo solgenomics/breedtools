@@ -1,33 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="350" viewBox="0 0 960 350" role="img" aria-labelledby="title desc">
-  <title id="title">One connected breeding trial workflow</title>
-  <desc id="desc">Connect to Breedbase, check database names, design the trial, export field and trait files, collect offline with Field Book, save phenotypes, analyse the trial and save analysis results. Plot identifiers connect every step.</desc>
-  <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="none" stroke="#486176" stroke-width="1.5"/></marker>
-    <style>text{font-family:Arial,sans-serif;fill:#16324a} .step{font-size:17px;font-weight:bold} .detail{font-size:13px;fill:#425b70} .box{fill:#edf5fa;stroke:#b8cfdf;stroke-width:1.5} .link{fill:none;stroke:#486176;stroke-width:2;marker-end:url(#arrow)}</style>
-  </defs>
-  <rect width="960" height="350" rx="16" fill="#ffffff"/>
-  <text x="30" y="35" font-size="23" font-weight="bold">From trial planning to saved results</text>
-  <text x="30" y="59" class="detail">Reuse the same design, plot identifiers and trait names at every step.</text>
-  <g text-anchor="middle">
-    <rect class="box" x="30" y="85" width="200" height="80" rx="10"/>
-    <text class="step" x="130" y="117">1. Connect</text><text class="detail" x="130" y="143">Your Breedbase site</text>
-    <rect class="box" x="265" y="85" width="200" height="80" rx="10"/>
-    <text class="step" x="365" y="117">2. Check names</text><text class="detail" x="365" y="143">Accessions, location, program</text>
-    <rect class="box" x="500" y="85" width="200" height="80" rx="10"/>
-    <text class="step" x="600" y="117">3. Design trial</text><text class="detail" x="600" y="143">Check layout and save plots</text>
-    <rect class="box" x="735" y="85" width="200" height="80" rx="10"/>
-    <text class="step" x="835" y="117">4. Export files</text><text class="detail" x="835" y="143">Field CSV + trait .trt</text>
-    <rect x="735" y="210" width="200" height="80" rx="10" fill="#e7f5ec" stroke="#8bbf9c" stroke-width="1.5"/>
-    <text class="step" x="835" y="242">5. Collect offline</text><text class="detail" x="835" y="268">Field Book app → CSV</text>
-    <rect class="box" x="500" y="210" width="200" height="80" rx="10"/>
-    <text class="step" x="600" y="242">6. Save phenotypes</text><text class="detail" x="600" y="268">Match plots and traits</text>
-    <rect class="box" x="265" y="210" width="200" height="80" rx="10"/>
-    <text class="step" x="365" y="242">7. Analyse</text><text class="detail" x="365" y="268">Adjusted means and models</text>
-    <rect class="box" x="30" y="210" width="200" height="80" rx="10"/>
-    <text class="step" x="130" y="242">8. Save results</text><text class="detail" x="130" y="268">Breedbase analysis</text>
-  </g>
-  <path class="link" d="M230 125 H258"/><path class="link" d="M465 125 H493"/><path class="link" d="M700 125 H728"/>
-  <path class="link" d="M835 165 V203"/>
-  <path class="link" d="M735 250 H707"/><path class="link" d="M500 250 H472"/><path class="link" d="M265 250 H237"/>
-  <text x="480" y="326" text-anchor="middle" class="detail">Design, file export and analysis work offline. Connect when checking names or saving to Breedbase.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="786" viewBox="0 0 960 786" role="img" aria-labelledby="title desc">
+<title id="title">breedtools workflow: from trial planning to saved results</title>
+<desc id="desc">Five steps, each saved to Breedbase and read back: design the trial (save_breedbase, breedbase_trial_plots); collect offline in Field Book and save raw phenotypes (save_breedbase_phenotypes, breedbase_phenotypes); save Field Book photos (save_breedbase_images); save VCF or DArTseq genotypes with their project and protocol (save_breedbase_genotypes); check and analyse, and save the results (save_breedbase_analysis, breedbase_analysis_plots). Every save can first run with dry_run = TRUE, which checks all names and writes nothing.</desc>
+<defs>
+<marker id="save" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#2b6a99"/></marker>
+<marker id="load" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#b8641a"/></marker>
+<marker id="next" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#8aa0b2"/></marker>
+<style>
+text{font-family:"Segoe UI",Helvetica,Arial,sans-serif;fill:#16324a}
+.h{font-size:13px;font-weight:bold;letter-spacing:.08em;fill:#5a7085}
+.step{font-size:17px;font-weight:bold}.detail{font-size:13px;fill:#4a6176}
+.code{font-family:Consolas,Menlo,"DejaVu Sans Mono",monospace;font-size:12.5px}
+.card{fill:#edf5fa;stroke:#b8cfdf;stroke-width:1.5}.fb{fill:#e7f5ec;stroke:#8bbf9c;stroke-width:1.5}
+.db{fill:#f4f1fa;stroke:#9c8cc4;stroke-width:1.5}.slot{fill:#fff;stroke:#c7bce0;stroke-width:1.2}
+.s{stroke:#2b6a99;stroke-width:2.2;fill:none;marker-end:url(#save)}.l{stroke:#b8641a;stroke-width:2.2;fill:none;marker-end:url(#load)}
+.n{stroke:#8aa0b2;stroke-width:1.6;fill:none;marker-end:url(#next)}
+.sl{fill:#2b6a99;font-weight:bold}.ll{fill:#b8641a;font-weight:bold}
+.chk{fill:#fff8e6;stroke:#e0b54a;stroke-width:1.3}
+</style></defs>
+<rect width="960" height="786" rx="16" fill="#ffffff"/>
+<text x="30" y="36" font-size="23" font-weight="bold">From trial planning to saved results</text>
+<text x="30" y="60" class="detail">Work offline in R and Field Book; save each kind of data to Breedbase and load it back. Plot names link every step.</text>
+<text x="180" y="98" class="h" text-anchor="middle">IN R AND IN THE FIELD</text>
+<text x="790" y="98" class="h" text-anchor="middle">BREEDBASE</text>
+<path class="s" d="M410 94 H440"/><text x="448" y="98" class="sl" font-size="13">save</text>
+<path class="l" d="M540 94 H510"/><text x="548" y="98" class="ll" font-size="13">load</text>
+<path class="db" d="M650 118 V692 A140 16 0 0 0 930 692 V118"/>
+<ellipse class="db" cx="790" cy="118" rx="140" ry="16"/>
+<rect class="card" x="30" y="124" width="300" height="96" rx="10"/>
+<text class="step" x="48" y="151">1. Design the trial</text>
+<text class="detail" x="48" y="173">Row-column, p-rep, resolvable, agricolae</text>
+<text class="code" x="48" y="195">augmented_row_column_design()</text>
+<text class="code" x="48" y="213">breedbase_check()</text>
+<path class="n" d="M180 221 V237"/>
+<rect class="slot" x="672" y="142.0" width="236" height="60" rx="8"/>
+<text class="step" x="790" y="167.0" text-anchor="middle">Trials &amp; plots</text>
+<text class="detail" x="790" y="188.0" text-anchor="middle">Accessions, layout, plot names</text>
+<text x="352" y="153.0" class="detail"><tspan class="sl">Save trial</tspan>  <tspan class="code">save_breedbase()</tspan></text>
+<path class="s" d="M340 161.0 H660"/>
+<path class="l" d="M660 183.0 H340"/>
+<text x="360" y="202.0" class="detail"><tspan class="ll">Load plots</tspan>  <tspan class="code">breedbase_trial_plots()</tspan></text>
+<rect class="fb" x="30" y="240" width="300" height="96" rx="10"/>
+<text class="step" x="48" y="267">2. Collect in Field Book</text>
+<text class="detail" x="48" y="289">Offline: no connection in the field</text>
+<text class="code" x="48" y="311">phenotype_template()</text>
+<text class="code" x="48" y="329">trait_template()</text>
+<path class="n" d="M180 337 V353"/>
+<rect class="slot" x="672" y="258.0" width="236" height="60" rx="8"/>
+<text class="step" x="790" y="283.0" text-anchor="middle">Raw phenotypes</text>
+<text class="detail" x="790" y="304.0" text-anchor="middle">Trait values per plot</text>
+<text x="352" y="269.0" class="detail"><tspan class="sl">Save values</tspan>  <tspan class="code">save_breedbase_phenotypes()</tspan></text>
+<path class="s" d="M340 277.0 H660"/>
+<path class="l" d="M660 299.0 H340"/>
+<text x="360" y="318.0" class="detail"><tspan class="ll">Load</tspan>  <tspan class="code">breedbase_phenotypes()</tspan></text>
+<rect class="fb" x="30" y="356" width="300" height="96" rx="10"/>
+<text class="step" x="48" y="383">3. Photos from Field Book</text>
+<text class="detail" x="48" y="405">Folder or exported zip</text>
+<text class="detail" x="48" y="427">matched to plots by file name</text>
+<path class="n" d="M180 453 V469"/>
+<rect class="slot" x="672" y="374.0" width="236" height="60" rx="8"/>
+<text class="step" x="790" y="399.0" text-anchor="middle">Photos</text>
+<text class="detail" x="790" y="420.0" text-anchor="middle">Linked to plot and trait</text>
+<text x="352" y="400.0" class="detail"><tspan class="sl">Save photos</tspan>  <tspan class="code">save_breedbase_images()</tspan></text>
+<path class="s" d="M340 408.0 H660"/>
+<rect class="card" x="30" y="472" width="300" height="96" rx="10"/>
+<text class="step" x="48" y="499">4. Genotyping data</text>
+<text class="detail" x="48" y="521">VCF or DArTseq from the lab</text>
+<text class="detail" x="48" y="543">project + protocol in one call</text>
+<path class="n" d="M180 569 V585"/>
+<rect class="slot" x="672" y="490.0" width="236" height="60" rx="8"/>
+<text class="step" x="790" y="515.0" text-anchor="middle">Genotypes</text>
+<text class="detail" x="790" y="536.0" text-anchor="middle">Project, protocol, markers</text>
+<text x="352" y="516.0" class="detail"><tspan class="sl">Save</tspan>  <tspan class="code">save_breedbase_genotypes()</tspan></text>
+<path class="s" d="M340 524.0 H660"/>
+<rect class="card" x="30" y="588" width="300" height="96" rx="10"/>
+<text class="step" x="48" y="615">5. Check and analyse</text>
+<text class="detail" x="48" y="637">Outliers, adjusted means, BLUPs, SpATS</text>
+<text class="code" x="48" y="659">find_outliers()</text>
+<text class="code" x="48" y="677">analyze_two_stage()</text>
+<rect class="slot" x="672" y="606.0" width="236" height="60" rx="8"/>
+<text class="step" x="790" y="631.0" text-anchor="middle">Analyses</text>
+<text class="detail" x="790" y="652.0" text-anchor="middle">Adjusted means, statistics</text>
+<text x="352" y="617.0" class="detail"><tspan class="sl">Save results</tspan>  <tspan class="code">save_breedbase_analysis()</tspan></text>
+<path class="s" d="M340 625.0 H660"/>
+<path class="l" d="M660 647.0 H340"/>
+<text x="360" y="666.0" class="detail"><tspan class="ll">Load</tspan>  <tspan class="code">breedbase_analysis_plots()</tspan></text>
+<rect class="chk" x="30" y="722" width="900" height="44" rx="10"/>
+<text x="48" y="740" class="detail"><tspan font-weight="bold" fill="#8a6100">Check before saving:</tspan> run any save with <tspan class="code">dry_run = TRUE</tspan> first: it checks all names and writes nothing.</text>
+<text x="48" y="757" class="detail">An upload that is cut off continues where it stopped when run again. Saving and loading need <tspan class="code">breedbase_login()</tspan>.</text>
 </svg>
