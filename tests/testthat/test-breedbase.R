@@ -14,9 +14,21 @@ fake_breedbase <- function(accessions = c(paste0("G", 1:200), paste0("C", 1:6), 
   state$studies <- lapply(existing_studies, function(n) list(studyDbId = "900", studyName = n))
   state$plots <- list()
   state$observations <- list()
-  state$variables <- list(list(observationVariableDbId = "70001", observationVariableName = "fresh root yield|CO_334:0000013"),
-                          list(observationVariableDbId = "70002", observationVariableName = "dry matter content percentage|CO_334:0000092"),
-                          list(observationVariableDbId = "70003", observationVariableName = "fresh root yield spatially adjusted|COMP:0000123"))
+  state$variables <- list(list(observationVariableDbId = "70001", observationVariableName = "fresh root yield|CO_334:0000013",
+                               trait = list(traitDescription = "Fresh root weight per plot in t/ha"),
+                               scale = list(dataType = "Numerical", validValues = list(min = 0))),
+                          list(observationVariableDbId = "70002", observationVariableName = "dry matter content percentage|CO_334:0000092",
+                               scale = list(dataType = "Numerical", validValues = list(min = 0, max = 100))),
+                          list(observationVariableDbId = "70003", observationVariableName = "fresh root yield spatially adjusted|COMP:0000123"),
+                          # A post-composed trait (trait + time point): no scale of its own.
+                          list(observationVariableDbId = "70004",
+                               observationVariableName = "dry matter content percentage|month 6|COMP:0000045"),
+                          list(observationVariableDbId = "70005", observationVariableName = "plant vigor|CO_334:0000009",
+                               trait = list(traitDescription = "Visual vigor score"),
+                               scale = list(dataType = "Ordinal",
+                                            validValues = list(categories = list(list(value = "1", label = "low"),
+                                                                                 list(value = "3", label = "medium"),
+                                                                                 list(value = "5", label = "high"))))))
   state$analyses <- list()
   # SGNSTAT terms and composed traits (by component ids), like the chado cvterm tables.
   state$statistics <- list(list(cvterm_id = 80054, cv_name = "SGNStatistics_ontology",
@@ -112,6 +124,47 @@ fake_breedbase <- function(accessions = c(paste0("G", 1:200), paste0("C", 1:6), 
           state$composed[[length(state$composed) + 1]] <- list(id = id, name = nm, components = comps)
         }
         return(httr2::response_json(200, body = list(success = "Saved new trait", names = as.list(names(new)))))
+      }
+      if (path %in% c("ajax/phenotype/upload_verify/fieldbook", "ajax/phenotype/upload_store/fieldbook")) {
+        # Like Breedbase's upload page, Field Book format (CXGN::Phenotypes::
+        # ParseUpload::Plugin::FieldBook): plot_name, trait, value, timestamp;
+        # plots and traits must exist; one error rejects the file; store
+        # refreshes the phenotype cache.
+        state$uploads <- c(state$uploads, path)
+        f <- utils::read.csv(form$upload_fieldbook_phenotype_file_input$path, check.names = FALSE,
+                             colClasses = "character", na.strings = character(0))
+        if (!all(c("trait", "value") %in% names(f))) {
+          return(httr2::response_json(200, body = list(error = list("trait or value column not found."), success = list())))
+        }
+        units <- vapply(state$plots, `[[`, "", "observationUnitName")
+        bad <- setdiff(f$plot_name, units)
+        if (length(bad)) return(httr2::response_json(200, body = list(error = list(paste("Plots not in database:", paste(bad, collapse = ","))), success = list())))
+        var_names <- c(vapply(state$variables, `[[`, "", "observationVariableName"),
+                       vapply(state$composed, function(cp) paste0(cp$name, "|COMP:000", cp$id), ""))
+        var_ids <- c(vapply(state$variables, `[[`, "", "observationVariableDbId"), vapply(state$composed, `[[`, "", "id"))
+        badt <- setdiff(f$trait, var_names)
+        if (length(badt)) return(httr2::response_json(200, body = list(error = list(paste("Traits not in database:", paste(badt, collapse = ","))), success = list())))
+        if (grepl("store", path)) {
+          unit_ids <- stats::setNames(vapply(state$plots, `[[`, "", "observationUnitDbId"), units)
+          for (i in seq_len(nrow(f))) {
+            u <- unit_ids[[f$plot_name[i]]]
+            v <- var_ids[match(f$trait[i], var_names)]
+            ts <- if (nzchar(f$timestamp[i] %||% "")) f$timestamp[i] else NULL
+            same <- which(vapply(state$observations, function(o) identical(o$observationUnitDbId, u) &&
+                                   identical(o$observationVariableDbId, v) &&
+                                   identical(o$observationTimeStamp, ts), logical(1)))
+            if (length(same)) {
+              if (identical(form$phenotype_upload_overwrite_values, "1")) state$observations[[same[1]]]$value <- f$value[i]
+              next
+            }
+            obs <- list(observationUnitDbId = u, observationVariableDbId = v, value = f$value[i])
+            obs$observationTimeStamp <- ts
+            obs$observationDbId <- as.character(900000 + length(state$observations) + 1)
+            state$observations[[length(state$observations) + 1]] <- obs
+          }
+          state$refreshed <- c(state$refreshed, "upload")
+        }
+        return(httr2::response_json(200, body = list(success = list("File data verified."), warning = list(), error = list())))
       }
       if (path %in% c("ajax/phenotype/upload_verify/spreadsheet", "ajax/phenotype/upload_store/spreadsheet")) {
         # Like Breedbase: units may be analysis plots ("<analysis>_<stock>"), traits must exist,
@@ -289,7 +342,10 @@ fake_breedbase <- function(accessions = c(paste0("G", 1:200), paste0("C", 1:6), 
     }
     if (path == "search/variables") {
       wanted <- unlist(body$observationVariableNames)
-      hits <- Filter(function(v) sub("\\|.*$", "", v$observationVariableName) %in% wanted, state$variables)
+      # Like Breedbase: the name searched is the cvterm name, without the
+      # ontology id (a post-composed name keeps its "|" components).
+      hits <- Filter(function(v) sub("\\|[A-Za-z][A-Za-z0-9_]*:[0-9]+$", "", v$observationVariableName) %in% wanted,
+                     state$variables)
       composed <- Filter(function(cp) cp$name %in% wanted, state$composed)
       hits <- c(hits, lapply(composed, function(cp) list(observationVariableDbId = cp$id,
                                                           observationVariableName = paste0(cp$name, "|COMP:000", cp$id))))
@@ -886,7 +942,8 @@ test_that("phenotype_template gives the plot names that save_breedbase uses", {
   expect_setequal(unique(ps$trial_name), c("PREP_2026_North", "PREP_2026_South"))
 })
 
-test_that("phenotypes: dry run, wide and long data, checks and upload", {
+test_that("BrAPI upload: phenotypes: dry run, wide and long data, checks and upload", {
+  withr::local_options(breedtools.phenotype_upload = "brapi")
   skip_if_not_installed("httr2")
   rc <- augmented_row_column_design(paste0("G", 1:108), paste0("C", 1:4), 12, 12, 4, 4, n_candidates = 5, seed = 1)
   sheet <- phenotype_template(rc, "AYT_2026", location = "Ibadan", traits = c("fresh root yield", "dry matter content percentage|CO_334:0000092"))
@@ -993,7 +1050,167 @@ test_that("phenotypes: dry run, wide and long data, checks and upload", {
   })
 })
 
-test_that("phenotypes: a batch that times out is sent again in smaller batches", {
+test_that("post-composed traits are found, saved and read back by name", {
+  skip_if_not_installed("httr2")
+  rc <- augmented_row_column_design(paste0("G", 1:108), paste0("C", 1:4), 12, 12, 4, 4, n_candidates = 5, seed = 1)
+  composed <- "dry matter content percentage|month 6"
+  sheet <- phenotype_template(rc, "AYT_2026", location = "Ibadan",
+                              traits = c(composed, "dry matter content percentage"))
+  set.seed(3)
+  sheet[[composed]] <- round(rnorm(144, 30, 2), 1)
+  sheet$`dry matter content percentage` <- round(rnorm(144, 33, 2), 1)
+  fake <- fake_breedbase()
+  httr2::with_mocked_responses(fake$mock, {
+    con <- suppressMessages(breedbase_login("https://bb.example.org", "jdoe", password = "secret"))
+    ids <- breedtools:::bb_find_variables(con, c(composed, paste0(composed, "|COMP:0000045"),
+                                                 "dry matter content percentage"))
+    expect_equal(as.character(ids), c("70004", "70004", "70002"))
+    expect_equal(unname(attr(ids, "full_name"))[1], "dry matter content percentage|month 6|COMP:0000045")
+
+    capture_msgs(save_breedbase(rc, con, program = "IITA", trial_name = "AYT_2026", year = 2026,
+                                location = "Ibadan", confirm = FALSE, description = "x"))
+    capture_msgs(res <- save_breedbase_phenotypes(sheet, con, traits = c(composed, "dry matter content percentage"),
+                                                  confirm = FALSE, refresh = FALSE))
+    expect_equal(res$observation_variable_db_id, c("70004", "70002"))
+    expect_equal(res$values_found, c(144, 144))
+    capture_msgs(back <- breedbase_phenotypes(con, "AYT_2026", c(composed, "dry matter content percentage")))
+    expect_equal(back[[composed]][match(sheet$plot_name, back$plot_name)], sheet[[composed]])
+  })
+})
+
+test_that("values are checked against the trait scales before sending; labels become category values", {
+  skip_if_not_installed("httr2")
+  rc <- augmented_row_column_design(paste0("G", 1:108), paste0("C", 1:4), 12, 12, 4, 4, n_candidates = 5, seed = 1)
+  sheet <- phenotype_template(rc, "AYT_2026", location = "Ibadan",
+                              traits = c("dry matter content percentage", "plant vigor"))
+  sheet$`dry matter content percentage` <- 30
+  sheet$`plant vigor` <- rep(c("low", "3", "high", "5"), length.out = 144)   # labels and values mixed
+  fake <- fake_breedbase()
+  httr2::with_mocked_responses(fake$mock, {
+    con <- suppressMessages(breedbase_login("https://bb.example.org", "jdoe", password = "secret"))
+    capture_msgs(save_breedbase(rc, con, program = "IITA", trial_name = "AYT_2026", year = 2026,
+                                location = "Ibadan", confirm = FALSE, description = "x"))
+    bad <- sheet
+    bad$`dry matter content percentage`[1:2] <- c("120", "abc")
+    bad$`plant vigor`[3] <- "very high"
+    err <- tryCatch(capture_msgs(save_breedbase_phenotypes(bad, con, dry_run = TRUE)), error = conditionMessage)
+    expect_match(err, "one bad value rejects the whole upload")
+    expect_match(err, "'dry matter content percentage': 1 values are not numbers: .* = 'abc'")
+    expect_match(err, "'dry matter content percentage': 1 values are above its maximum 100: .* = '120'")
+    expect_match(err, "'plant vigor': 1 values are not among its categories \\(1, 3, 5\\): .* = 'very high'")
+    expect_length(fake$state$observations, 0)
+
+    out <- capture_msgs(save_breedbase_phenotypes(sheet, con, confirm = FALSE, refresh = FALSE))
+    expect_true(any(grepl("'plant vigor': 72 category labels given as their values", out)))
+    vigor <- Filter(function(o) o$observationVariableDbId == "70005", fake$state$observations)
+    expect_setequal(unique(vapply(vigor, `[[`, "", "value")), c("1", "3", "5"))
+    # Run again: the converted values match the stored ones; nothing is sent.
+    out <- capture_msgs(save_breedbase_phenotypes(sheet, con, confirm = FALSE, refresh = FALSE))
+    expect_true(any(grepl("Nothing to write", out)))
+  })
+})
+
+test_that("Field Book trait files are made from Breedbase trait definitions", {
+  skip_if_not_installed("httr2")
+  fake <- fake_breedbase()
+  httr2::with_mocked_responses(fake$mock, {
+    con <- suppressMessages(breedbase_login("https://bb.example.org", "jdoe", password = "secret"))
+    path <- tempfile(fileext = ".trt")
+    trt <- breedbase_trait_template(con, c("fresh root yield", "dry matter content percentage|month 6",
+                                           "plant vigor|CO_334:0000009"), output_file = path)
+    expect_identical(trt$trait, c("fresh root yield", "dry matter content percentage|month 6",
+                                  "plant vigor|CO_334:0000009"))
+    expect_identical(trt$format, c("numeric", "numeric", "categorical"))
+    expect_identical(trt$minimum, c("0", "0", ""))
+    # The composed trait takes the scale of its measured trait.
+    expect_identical(trt$maximum, c("", "100", ""))
+    expect_identical(trt$categories, c("", "", "1/3/5"))
+    expect_identical(trt$details[1], "Fresh root weight per plot in t/ha")
+    expect_match(trt$details[3], "Visual vigor score. Categories: 1 = low, 3 = medium, 5 = high", fixed = TRUE)
+    expect_identical(unname(attr(trt, "breedbase_names"))[2], "dry matter content percentage|month 6|COMP:0000045")
+    reread <- read.csv(path, check.names = FALSE, colClasses = "character")
+    expect_identical(reread$trait, trt$trait)
+
+    expect_identical(breedbase_trait_template(con, "plant vigor", format = "numeric")$categories, "")
+    expect_identical(breedbase_trait_template(con, c("fresh root yield", "plant vigor"),
+                                              format = c("fresh root yield" = "counter"))$format,
+                     c("counter", "categorical"))
+    expect_error(breedbase_trait_template(con, c("fresh root yeld", "fresh root yield")),
+                 "not found in Breedbase: 'fresh root yeld'")
+    expect_error(breedbase_trait_template(con, "fresh root yield", format = "categorical"), "no categories")
+    expect_error(breedbase_trait_template(con, "fresh root yield", format = c(x = "text")), "not in `traits`")
+  })
+  expect_error(breedbase_trait_template(NULL, "x"), "breedbase_login")
+})
+
+test_that("phenotype_template writes a Field Book field file", {
+  rc <- augmented_row_column_design(paste0("G", 1:108), paste0("C", 1:4), 12, 12, 4, 4, n_candidates = 5, seed = 1)
+  path <- tempfile(fileext = ".csv")
+  res <- withVisible(phenotype_template(rc, "AYT_2026", location = "Ibadan", output_file = path))
+  expect_false(res$visible)
+  reread <- read.csv(path, check.names = FALSE, colClasses = "character", fileEncoding = "UTF-8")
+  expect_identical(names(reread), names(res$value))
+  expect_identical(reread$plot_name, res$value$plot_name)
+  expect_error(phenotype_template(rc, "AYT_2026", location = "Ibadan", output_file = c("a", "b")), "single")
+})
+
+test_that("web upload: one verify and one store per file, Field Book format, replaced values", {
+  skip_if_not_installed("httr2")
+  rc <- augmented_row_column_design(paste0("G", 1:108), paste0("C", 1:4), 12, 12, 4, 4, n_candidates = 5, seed = 1)
+  sheet <- phenotype_template(rc, "AYT_2026", location = "Ibadan",
+                              traits = c("fresh root yield", "dry matter content percentage"))
+  set.seed(5)
+  sheet$`fresh root yield` <- round(rnorm(144, 25, 4), 1)
+  sheet$`dry matter content percentage` <- round(rnorm(144, 32, 3), 1)
+  fake <- fake_breedbase()
+  httr2::with_mocked_responses(fake$mock, {
+    con <- suppressMessages(breedbase_login("https://bb.example.org", "jdoe", password = "secret"))
+    capture_msgs(save_breedbase(rc, con, program = "IITA", trial_name = "AYT_2026", year = 2026,
+                                location = "Ibadan", confirm = FALSE, description = "x"))
+    n_req <- length(fake$state$requests)
+    out <- capture_msgs(res <- save_breedbase_phenotypes(sheet, con, confirm = FALSE))
+    new_req <- fake$state$requests[-seq_len(n_req)]
+    paths <- vapply(new_req, `[[`, "", "path")
+    expect_equal(sum(grepl("ajax/phenotype/upload_(verify|store)/fieldbook", paths)), 2)
+    expect_false(any(paths == "observations"))                        # no BrAPI writes
+    expect_false(any(grepl("ajax/breeder/refresh", paths)))           # the upload refreshes itself
+    expect_equal(res$values_found, c(144, 144))
+    expect_length(fake$state$observations, 288)
+
+    # Again: nothing sent. Changed values: replaced with the overwrite flag.
+    n_req <- length(fake$state$requests)
+    out <- capture_msgs(save_breedbase_phenotypes(sheet, con, confirm = FALSE))
+    expect_true(any(grepl("Nothing to write", out)))
+    expect_false(any(grepl("upload_store", vapply(fake$state$requests[-seq_len(n_req)], `[[`, "", "path"))))
+    changed <- sheet
+    changed$`fresh root yield`[1:3] <- 99
+    capture_msgs(res <- save_breedbase_phenotypes(changed, con, overwrite = TRUE, confirm = FALSE))
+    expect_equal(res$replaced, c(3L, 0L))
+    expect_equal(res$values_found, c(144, 144))
+    expect_length(fake$state$observations, 288)
+    store <- Filter(function(r) identical(r$path, "/ajax/phenotype/upload_store/fieldbook") ||
+                      identical(r$path, "ajax/phenotype/upload_store/fieldbook"), fake$state$requests)
+    expect_identical(as.character(store[[length(store)]]$body$phenotype_upload_overwrite_values), "1")
+
+    # Repeated measurements with timestamps go in the same file.
+    long <- data.frame(plot_name = sheet$plot_name[1], trait = "fresh root yield", value = c("20", "21"),
+                       timestamp = c("2026-08-05 11:52:45", "2026-08-06 09:10:00"))
+    capture_msgs(save_breedbase_phenotypes(long, con, trait = "trait", value = "value", timestamp = "timestamp",
+                                           confirm = FALSE))
+    stamps <- unlist(lapply(fake$state$observations, `[[`, "observationTimeStamp"))
+    expect_setequal(stamps, c("2026-08-05 11:52:45", "2026-08-06 09:10:00"))
+  })
+
+  # A site with a web password: the upload page needs it.
+  fake <- fake_breedbase(site_auth = c("web", "pw"))
+  httr2::with_mocked_responses(fake$mock, {
+    con <- suppressMessages(breedbase_login("https://bb.example.org", "jdoe", password = "secret"))
+    expect_error(capture_msgs(save_breedbase_phenotypes(sheet, con, dry_run = TRUE)), "via = \"brapi\"")
+  })
+})
+
+test_that("BrAPI upload: phenotypes: a batch that times out is sent again in smaller batches", {
+  withr::local_options(breedtools.phenotype_upload = "brapi")
   skip_if_not_installed("httr2")
   old_options <- options(breedtools.write_wait = 0, breedtools.write_checks = 1,
                          breedtools.observation_min_batch = 10)
@@ -1264,7 +1481,8 @@ test_that("an existing adjusted trait is found through BrAPI, without the websit
   })
 })
 
-test_that("after saving phenotypes the Breedbase phenotype cache is refreshed", {
+test_that("BrAPI upload: after saving phenotypes the Breedbase phenotype cache is refreshed", {
+  withr::local_options(breedtools.phenotype_upload = "brapi")
   skip_if_not_installed("httr2")
   rc <- augmented_row_column_design(paste0("G", 1:108), paste0("C", 1:4), 12, 12, 4, 4, n_candidates = 5, seed = 1)
   sheet <- phenotype_template(rc, "AYT_2026", location = "Ibadan", traits = "fresh root yield")

@@ -113,6 +113,8 @@ reference:
       - breedbase_trial_plots
       - phenotype_template
       - trait_template
+      - breedbase_trait_template
+      - read_fieldbook
 
   - title: Phenotypes and analysis results in Breedbase
     desc: >

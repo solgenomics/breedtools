@@ -552,13 +552,17 @@ if (save_to_breedbase) {
 # For offline collection with the Field Book Android app, export two files.
 # In Fields, import the CSV with plot_name as the unique identifier and
 # row/col as the primary/secondary identifiers. Import the .trt in Traits.
-fb_field <- phenotype_template(rc, trial_name = my_trial_name, location = my_location)
-write.csv(fb_field, file.path(out_dir, "field_book_field.csv"), row.names = FALSE, na = "")
+phenotype_template(rc, trial_name = my_trial_name, location = my_location,
+                   output_file = file.path(out_dir, "field_book_field.csv"))
+# With a connection, read the trait definitions from Breedbase instead:
+# breedbase_trait_template(con, c("fresh root yield", "dry matter content percentage"),
+#                          output_file = file.path(out_dir, "field_book_traits.trt"))
 trait_template(c("fresh root yield", "dry matter content percentage"),
   minimum = 0, maximum = c(NA, 100), details = c("Yield in t/ha", "Dry matter (%)"),
   output_file = file.path(out_dir, "field_book_traits.trt"))
-# After collection, export Table format with all imported columns. Read with
-# check.names = FALSE and pass traits explicitly to save_breedbase_phenotypes().
+# After collection, export in Database format (with "bundle media data" for
+# photos) and read it: fb <- read_fieldbook("export.zip"); then
+# save_breedbase_phenotypes(fb, con) and save_breedbase_images(fb, con, trials = ...).
 # See vignette("getting-started") for the full round trip.
 
 # Step 1. A sheet with the plot names of the trial and one empty column per trait.

@@ -16,7 +16,8 @@ save_breedbase_phenotypes(
   remove_empty = FALSE,
   dry_run = FALSE,
   confirm = interactive(),
-  refresh = TRUE
+  refresh = TRUE,
+  via = getOption("breedtools.phenotype_upload", "web")
 )
 }
 \arguments{
@@ -49,9 +50,13 @@ different ones (see "Saving again").}
 \item{confirm}{Logical. Ask before writing (default in interactive
 sessions).}
 
-\item{refresh}{Logical. After saving, refresh the phenotype cache of
-Breedbase so the values show on the trial pages (see
-\code{\link[=breedbase_refresh]{breedbase_refresh()}}).}
+\item{refresh}{Logical. After saving through BrAPI, refresh the
+phenotype cache of Breedbase so the values show on the trial pages (see
+\code{\link[=breedbase_refresh]{breedbase_refresh()}}). The upload page (\code{via = "web"}) refreshes it
+itself.}
+
+\item{via}{\code{"web"} (Breedbase's phenotype upload page, default) or
+\code{"brapi"}. See Details.}
 }
 \value{
 Invisibly, a tibble with one row per trait: \code{trait},
@@ -62,11 +67,21 @@ when saving is declined, including changed values with \code{overwrite = FALSE}.
 }
 \description{
 Uploads trait values of plots that are already in Breedbase (for example
-saved with \code{\link[=save_breedbase]{save_breedbase()}}) through BrAPI. Give the plot name and the
-trait name with each value; the plots and traits are looked up in
-Breedbase first, and every problem is listed before anything is written.
+saved with \code{\link[=save_breedbase]{save_breedbase()}}). Give the plot name and the trait name
+with each value; the plots and traits are looked up in Breedbase first,
+and every problem is listed before anything is written.
 }
 \details{
+The values are written through Breedbase's phenotype upload page in its
+Field Book format (\code{via = "web"}, the default): Breedbase checks the whole
+file, stores it in one transaction and refreshes its phenotype cache, in
+two requests. \code{via = "brapi"} sends them through BrAPI instead
+(\code{POST /observations} in batches, then a cache refresh); set it for a
+session with \code{options(breedtools.phenotype_upload = "brapi")}. The web
+route needs the website, so on sites with a web password log in with
+\code{site_username} (see \code{\link[=breedbase_login]{breedbase_login()}}); replacing stored values
+(\code{overwrite = TRUE}) needs a curator account.
+
 The data can be wide, one row per plot and one column per trait (as made
 by \code{\link[=phenotype_template]{phenotype_template()}}):\tabular{lll}{
    plot_name \tab fresh root yield \tab dry matter content percentage \cr
@@ -75,12 +90,21 @@ by \code{\link[=phenotype_template]{phenotype_template()}}):\tabular{lll}{
 
 
 or long, one row per value, with \code{trait} and \code{value} columns
-(\verb{trait = "trait", value = "value"}).
+(\verb{trait = "trait", value = "value"}). Data read by \code{\link[=read_fieldbook]{read_fieldbook()}} are
+used as they are: its trait, value and timestamp columns are taken, and
+\code{traits} chooses which traits to save.
 
 Trait names are the Breedbase names, with or without the ontology id:
 \code{"fresh root yield"} or \code{"fresh root yield|CO_334:0000013"} (the column
-names of a Breedbase phenotype download). Values are checked by Breedbase
-against the trait (e.g. numbers within the allowed range).
+names of a Breedbase phenotype download).
+
+Values are checked against the trait definitions in Breedbase before
+anything is sent, as Breedbase checks them when storing: numbers for
+numeric traits, within the minimum and maximum, and one of the
+categories for categorical traits. Breedbase rejects a whole upload for
+one bad value without saying which, so every bad value is listed here
+first. Category labels are sent as their values (e.g. \code{"low"} as \code{"1"}
+for the category \code{1=low}), since Field Book exports labels by default.
 }
 \section{Saving again (values already in Breedbase)}{
 
@@ -106,7 +130,10 @@ reported).}
 
 \section{Large uploads}{
 
-Values are sent 200 at a time (\code{options(breedtools.observation_batch = 100)} to change it). On a large trial Breedbase can take longer than its
+Through the upload page, values are sent in files of up to 5000 values
+(\code{options(breedtools.upload_batch = ...)}); through BrAPI, 200 at a time
+(\code{options(breedtools.observation_batch = 100)} to change it). On a large
+trial Breedbase can take longer than its
 gateway allows (HTTP 504) and save nothing. Then the values missing are
 sent again in batches half the size, down to 25 values
 (\code{options(breedtools.observation_min_batch = 10)}), and the following

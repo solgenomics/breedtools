@@ -477,7 +477,7 @@ bb_composed_trait_id <- function(con, components) {
 #' Means from Spatial Correction using SpATS R": it is found, or created
 #' (after you confirm) when it does not exist yet; see
 #' [breedbase_adjusted_trait()]. Or name your own traits with `as_trait`.
-#' The values are saved through BrAPI, like [save_breedbase_phenotypes()].
+#' The values are saved like [save_breedbase_phenotypes()] (Breedbase's upload page).
 #'
 #' @param values A table from [first_stage_values()] (or any table with a
 #'   `plot_name` column and one numeric column per trait).
@@ -543,14 +543,14 @@ save_breedbase_first_stage <- function(values, con = NULL, as_trait = NULL, stat
       stop("Not trait columns of `values`: ", paste(absent, collapse = ", "), ". Trait columns are: ",
            paste(traits, collapse = ", "), ".", call. = FALSE)
     }
-    same <- names(as_trait)[trimws(sub("\\|.*$", "", as_trait)) == trimws(sub("\\|.*$", "", names(as_trait)))]
+    same <- names(as_trait)[bb_trait_base(as_trait) == bb_trait_base(names(as_trait))]
     if (length(same)) {
       stop("First-stage values of '", same[1], "' would be saved as the measured trait itself, mixing raw and ",
            "adjusted values on the same plots. Choose a trait made for adjusted values.", call. = FALSE)
     }
     targets <- as_trait[traits[traits %in% names(as_trait)]]
   } else if (is.null(con)) {
-    targets <- stats::setNames(paste(sub("\\|.*$", "", traits), stat_name, sep = "|"), traits)
+    targets <- stats::setNames(paste(bb_trait_base(traits), stat_name, sep = "|"), traits)
   } else {
     if (!inherits(con, "breedbase_connection")) stop("`con` must come from breedbase_login().", call. = FALSE)
     bt_say("Finding the traits for the adjusted values in ", con$url, "\n", sep = "")
@@ -1193,7 +1193,7 @@ add_breedbase_analysis_values <- function(data, con, analysis_name, level = c("p
   full <- vapply(traits, function(t) {
     f <- attr(bb_find_variables(con, t), "full_name")[[1]]
     if (is.na(f)) {
-      cid <- bb_find_variable_exact(con, sub("\\|[A-Za-z][A-Za-z0-9_]*:[0-9]+$", "", t))
+      cid <- bb_find_variable_exact(con, bb_trait_base(t))
       if (!is.na(cid)) f <- t
     }
     f
@@ -1247,12 +1247,13 @@ add_breedbase_analysis_values <- function(data, con, analysis_name, level = c("p
 
 # The phenotype spreadsheet upload of the website: "verify" or "store".
 # Breedbase answers {success: [...], warning: [...], error: [...]}.
-bb_phenotype_upload <- function(con, step, fields, file) {
+bb_phenotype_upload <- function(con, step, fields, file, kind = c("spreadsheet", "fieldbook")) {
+  kind <- match.arg(kind)
   if (!requireNamespace("curl", quietly = TRUE)) stop("Uploading needs the 'curl' package.", call. = FALSE)
-  parts <- c(lapply(fields, as.character),
-             list(upload_spreadsheet_phenotype_file_input = curl::form_file(file, type = "text/csv")))
+  parts <- lapply(fields, as.character)
+  parts[[paste0("upload_", kind, "_phenotype_file_input")]] <- curl::form_file(file, type = "text/csv")
   req <- do.call(httr2::req_body_multipart,
-                 c(list(bb_ajax_request(con, paste0("ajax/phenotype/upload_", step, "/spreadsheet"))), parts))
+                 c(list(bb_ajax_request(con, paste0("ajax/phenotype/upload_", step, "/", kind))), parts))
   body <- bb_perform(req, what = paste(step, "the values"))
   errors <- unlist(body$error)
   if (length(errors)) {
@@ -1467,7 +1468,7 @@ breedbase_analysis_plots <- function(con, analysis_name) {
     info <- bb_ajax_get(con, paste0("ajax/analysis/", id, "/retrieve"), what = "read the analysis")
     for (t in unique(as.character(unlist(info$traits)))) {
       tid <- unname(bb_find_variables(con, t))
-      if (is.na(tid)) tid <- bb_find_variable_exact(con, sub("\\|[A-Za-z][A-Za-z0-9_]*:[0-9]+$", "", t))
+      if (is.na(tid)) tid <- bb_find_variable_exact(con, bb_trait_base(t))
       if (!is.na(tid)) trait_ids[[t]] <- tid
     }
   }

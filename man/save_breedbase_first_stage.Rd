@@ -50,7 +50,7 @@ measured trait composed with a statistic, e.g. "fresh root yield|Adjusted
 Means from Spatial Correction using SpATS R": it is found, or created
 (after you confirm) when it does not exist yet; see
 \code{\link[=breedbase_adjusted_trait]{breedbase_adjusted_trait()}}. Or name your own traits with \code{as_trait}.
-The values are saved through BrAPI, like \code{\link[=save_breedbase_phenotypes]{save_breedbase_phenotypes()}}.
+The values are saved like \code{\link[=save_breedbase_phenotypes]{save_breedbase_phenotypes()}} (Breedbase's upload page).
 }
 \section{Slow servers}{
 

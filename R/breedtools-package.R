@@ -72,7 +72,11 @@
 #'   \item Phenotypes: [phenotype_template()] (sheet with the plot names),
 #'     [save_breedbase_phenotypes()] (values by plot and trait name)
 #'   \item Offline Field Book collection: [phenotype_template()] (field CSV
-#'     with no trait columns), [trait_template()] (trait definitions as `.trt`)
+#'     with no trait columns), [breedbase_trait_template()] (trait
+#'     definitions read from Breedbase, as `.trt`) or [trait_template()]
+#'     (trait definitions given locally); [read_fieldbook()] reads the
+#'     export back for [save_breedbase_phenotypes()] and
+#'     [save_breedbase_images()]
 #'   \item Analysis results: [first_stage_values()] and
 #'     [save_breedbase_first_stage()] (plot values as a trait of the field
 #'     plots, trait made by [breedbase_adjusted_trait()]);

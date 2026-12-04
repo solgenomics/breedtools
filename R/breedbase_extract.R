@@ -73,7 +73,7 @@ breedbase_phenotypes <- function(con, trials, traits) {
     for (j in seq_along(traits)) {
       here <- var == unname(ids[j]) & !is.na(val)
       v <- tapply(val[here], unit[here], mean)
-      tab[[traits[j]]] <- unname(v[tab$plot_name])
+      tab[[traits[j]]] <- as.vector(v[tab$plot_name])
       counts[j] <- sum(!is.na(tab[[traits[j]]]))
     }
     bt_say(sprintf("  [OK]   %s (%s): %d plots; %s\n", trials[k], info[[k]]$location %||% "?", nrow(tab),

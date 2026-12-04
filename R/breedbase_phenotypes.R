@@ -14,20 +14,19 @@
 #' [save_breedbase_phenotypes()].
 #'
 #' @section Offline collection with Field Book:
-#' Export a field file with `utils::write.csv(phenotype_template(design,
-#' trial_name, location = location), "field.csv", row.names = FALSE, na = "")`.
+#' Export a field file with `phenotype_template(design, trial_name, location
+#' = location, output_file = "field.csv")`.
 #' Leave `traits` empty: the field file describes plots; use
+#' [breedbase_trait_template()] (trait definitions read from Breedbase) or
 #' [trait_template()] to make a separate `.trt` file defining measurements.
 #' In Field Book, import the field CSV with `plot_name` as the unique
 #' identifier and `row`/`col` as the primary/secondary identifiers (or
 #' `plot_number`/`accession` for a design without coordinates). Import the
-#' `.trt` in Traits, then collect offline. Export in Table format with all
-#' imported columns. Read the CSV with `check.names = FALSE` to preserve
-#' trait names and supply `traits` explicitly to [save_breedbase_phenotypes()].
-#' Use trait names recognized by Breedbase; keep `plot_name` unchanged.
-#' Table exports retain only the first repeated measurement; use Field
-#' Book's Database export and explicit `plot`, `trait`, `value`, and
-#' `timestamp` mappings when repeated measurements are needed.
+#' `.trt` in Traits, then collect offline. Export in the Database format
+#' (which keeps repeated measurements), and read the export with [read_fieldbook()]; its result
+#' goes to [save_breedbase_phenotypes()] and its photos to
+#' [save_breedbase_images()]. Use trait names recognized by Breedbase; keep
+#' `plot_name` unchanged.
 #'
 #' @param design A design from [augmented_row_column_design()],
 #'   [augmented_prep_design()], [resolvable_row_column_design()],
@@ -44,9 +43,13 @@
 #' @param location The Breedbase location of the trial, needed when the
 #'   plot names are made here with the `{location}` field (the default
 #'   pattern) and the design has no stored plot names.
+#' @param output_file Optional path to a `.csv` file. The table is written
+#'   as UTF-8 CSV with empty missing cells and no row names, ready to import
+#'   in Field Book or to fill in a spreadsheet.
 #'
 #' @return A tibble: `plot_name`, `trial_name`, `accession`, `plot_number`,
 #'   `block`, `rep`, `row`, `col`, `is_check` and one column per trait.
+#'   The table is also returned (invisibly) when `output_file` is supplied.
 #'
 #' @examples
 #' rc <- augmented_row_column_design(paste0("G", 1:108), paste0("C", 1:4),
@@ -55,15 +58,36 @@
 #'                             traits = c("fresh root yield", "dry matter content percentage"))
 #' head(sheet)
 #'
+#' # A Field Book field file (plots only; traits go in a .trt file)
+#' path <- tempfile(fileext = ".csv")
+#' phenotype_template(rc, "AYT_2026", location = "Ibadan", output_file = path)
+#'
 #' @export
 phenotype_template <- function(design, trial_name, traits = character(0),
-                               plot_name_pattern = NULL, plot_names = NULL, location = NULL) {
+                               plot_name_pattern = NULL, plot_names = NULL, location = NULL,
+                               output_file = NULL) {
   if (missing(trial_name)) trial_name <- NULL
+  bb_check_output_file(output_file)
   out <- bb_design_plot_table(design, trial_name, plot_name_pattern, plot_names, location = location)
   out$.design_location <- NULL
   out$.design_plots <- NULL
   for (t in unique(as.character(traits))) out[[t]] <- NA_real_
-  out
+  if (is.null(output_file)) return(out)
+  bb_write_csv(out, output_file)
+  invisible(out)
+}
+
+bb_check_output_file <- function(output_file) {
+  if (!is.null(output_file) && (!is.character(output_file) || length(output_file) != 1L ||
+                                is.na(output_file) || !nzchar(output_file))) {
+    stop("`output_file` must be a single non-empty path.", call. = FALSE)
+  }
+}
+
+# CSV as Field Book and spreadsheets read it: UTF-8, empty missing cells,
+# no row names.
+bb_write_csv <- function(x, file) {
+  utils::write.csv(x, file, row.names = FALSE, na = "", fileEncoding = "UTF-8")
 }
 
 # Breedbase plot names of a design with the design's own plot number (and
@@ -125,9 +149,19 @@ bb_no_location <- ".breedtools_no_location."
 #' Save phenotypic data to Breedbase
 #'
 #' Uploads trait values of plots that are already in Breedbase (for example
-#' saved with [save_breedbase()]) through BrAPI. Give the plot name and the
-#' trait name with each value; the plots and traits are looked up in
-#' Breedbase first, and every problem is listed before anything is written.
+#' saved with [save_breedbase()]). Give the plot name and the trait name
+#' with each value; the plots and traits are looked up in Breedbase first,
+#' and every problem is listed before anything is written.
+#'
+#' The values are written through Breedbase's phenotype upload page in its
+#' Field Book format (`via = "web"`, the default): Breedbase checks the whole
+#' file, stores it in one transaction and refreshes its phenotype cache, in
+#' two requests. `via = "brapi"` sends them through BrAPI instead
+#' (`POST /observations` in batches, then a cache refresh); set it for a
+#' session with `options(breedtools.phenotype_upload = "brapi")`. The web
+#' route needs the website, so on sites with a web password log in with
+#' `site_username` (see [breedbase_login()]); replacing stored values
+#' (`overwrite = TRUE`) needs a curator account.
 #'
 #' The data can be wide, one row per plot and one column per trait (as made
 #' by [phenotype_template()]):
@@ -137,12 +171,21 @@ bb_no_location <- ".breedtools_no_location."
 #' | AYT_2026_Ibadan_G31_1_1   | 25.4             | 31.2                          |
 #'
 #' or long, one row per value, with `trait` and `value` columns
-#' (`trait = "trait", value = "value"`).
+#' (`trait = "trait", value = "value"`). Data read by [read_fieldbook()] are
+#' used as they are: its trait, value and timestamp columns are taken, and
+#' `traits` chooses which traits to save.
 #'
 #' Trait names are the Breedbase names, with or without the ontology id:
 #' `"fresh root yield"` or `"fresh root yield|CO_334:0000013"` (the column
-#' names of a Breedbase phenotype download). Values are checked by Breedbase
-#' against the trait (e.g. numbers within the allowed range).
+#' names of a Breedbase phenotype download).
+#'
+#' Values are checked against the trait definitions in Breedbase before
+#' anything is sent, as Breedbase checks them when storing: numbers for
+#' numeric traits, within the minimum and maximum, and one of the
+#' categories for categorical traits. Breedbase rejects a whole upload for
+#' one bad value without saying which, so every bad value is listed here
+#' first. Category labels are sent as their values (e.g. `"low"` as `"1"`
+#' for the category `1=low`), since Field Book exports labels by default.
 #'
 #' @section Saving again (values already in Breedbase):
 #' Before writing, the values already stored for these plots and traits are
@@ -183,15 +226,20 @@ bb_no_location <- ".breedtools_no_location."
 #' @param dry_run Logical. Check everything but write nothing.
 #' @param confirm Logical. Ask before writing (default in interactive
 #'   sessions).
-#' @param refresh Logical. After saving, refresh the phenotype cache of
-#'   Breedbase so the values show on the trial pages (see
-#'   [breedbase_refresh()]).
+#' @param refresh Logical. After saving through BrAPI, refresh the
+#'   phenotype cache of Breedbase so the values show on the trial pages (see
+#'   [breedbase_refresh()]). The upload page (`via = "web"`) refreshes it
+#'   itself.
+#' @param via `"web"` (Breedbase's phenotype upload page, default) or
+#'   `"brapi"`. See Details.
 #'
 #' @inheritSection breedbase_check Slow servers
 #'
 #' @section Large uploads:
-#' Values are sent 200 at a time (`options(breedtools.observation_batch =
-#' 100)` to change it). On a large trial Breedbase can take longer than its
+#' Through the upload page, values are sent in files of up to 5000 values
+#' (`options(breedtools.upload_batch = ...)`); through BrAPI, 200 at a time
+#' (`options(breedtools.observation_batch = 100)` to change it). On a large
+#' trial Breedbase can take longer than its
 #' gateway allows (HTTP 504) and save nothing. Then the values missing are
 #' sent again in batches half the size, down to 25 values
 #' (`options(breedtools.observation_min_batch = 10)`), and the following
@@ -232,8 +280,22 @@ bb_no_location <- ".breedtools_no_location."
 save_breedbase_phenotypes <- function(data, con = NULL, plot = "plot_name", traits = NULL,
                                       trait = NULL, value = NULL, timestamp = NULL,
                                       overwrite = FALSE, remove_empty = FALSE,
-                                      dry_run = FALSE, confirm = interactive(), refresh = TRUE) {
-  bb_save_phenotypes(data, con, plot, traits, trait, value, timestamp, dry_run, confirm, refresh = refresh,
+                                      dry_run = FALSE, confirm = interactive(), refresh = TRUE,
+                                      via = getOption("breedtools.phenotype_upload", "web")) {
+  if (inherits(data, "fieldbook_data") && is.null(trait) && is.null(value)) {
+    # Long values from read_fieldbook(); `traits` chooses among them.
+    if (!is.null(traits)) {
+      absent <- setdiff(traits, data$trait)
+      if (length(absent)) stop("Traits not in the Field Book data: ", paste0("'", absent, "'", collapse = ", "),
+                               ". Traits are: ", paste0("'", unique(data$trait), "'", collapse = ", "), ".", call. = FALSE)
+      data <- data[data$trait %in% traits, , drop = FALSE]
+      traits <- NULL
+    }
+    trait <- "trait"
+    value <- "value"
+    if (is.null(timestamp) && any(!is.na(data$timestamp))) timestamp <- "timestamp"
+  }
+  bb_save_phenotypes(data, con, plot, traits, trait, value, timestamp, dry_run, confirm, refresh = refresh, via = via,
                      overwrite = overwrite, remove_empty = remove_empty)
 }
 
@@ -241,7 +303,9 @@ save_breedbase_phenotypes <- function(data, con = NULL, plot = "plot_name", trai
 # which the BrAPI variable search may not list).
 bb_save_phenotypes <- function(data, con, plot = "plot_name", traits = NULL, trait = NULL, value = NULL,
                                timestamp = NULL, dry_run = FALSE, confirm = interactive(), trait_ids = NULL,
-                               refresh = TRUE, overwrite = FALSE, remove_empty = FALSE) {
+                               refresh = TRUE, overwrite = FALSE, remove_empty = FALSE,
+                               via = getOption("breedtools.phenotype_upload", "web")) {
+  via <- match.arg(via, c("web", "brapi"))
   if (isTRUE(remove_empty) && !isTRUE(overwrite)) {
     stop("`remove_empty = TRUE` needs `overwrite = TRUE` (as on Breedbase's upload page): deleting a stored ",
          "value replaces it.", call. = FALSE)
@@ -263,12 +327,12 @@ bb_save_phenotypes <- function(data, con, plot = "plot_name", traits = NULL, tra
   bt_say("  [OK]   ", nrow(obs), " values of ", length(unique(all_obs$trait)), " trait",
       if (length(unique(all_obs$trait)) > 1) "s" else "", " on ", length(unique(obs$plot_name)), " plots",
       if (nrow(empty)) paste0(" (", nrow(empty), " empty cells)"), "\n", sep = "")
-  web_ok <- TRUE
-  if (isTRUE(remove_empty) && nrow(empty)) {
-    web_ok <- !identical(bb_web_access(con), "password")
-    if (!web_ok) {
-      stop("`remove_empty = TRUE` deletes values through Breedbase's upload page, which this site closes with ",
-           "a web password; log in with site_username = \"...\" (see ?breedbase_login).", call. = FALSE)
+  if (via == "web" || (isTRUE(remove_empty) && nrow(empty))) {
+    if (identical(bb_web_access(con), "password")) {
+      stop(if (via == "web") "Values are saved through Breedbase's upload page" else
+             "`remove_empty = TRUE` deletes values through Breedbase's upload page",
+           ", which this site closes with a web password; log in with site_username = \"...\" (see ",
+           "?breedbase_login)", if (via == "web") ", or save through BrAPI with via = \"brapi\"", ".", call. = FALSE)
     }
   }
 
@@ -280,7 +344,14 @@ bb_save_phenotypes <- function(data, con, plot = "plot_name", traits = NULL, tra
                               id_field = "observationUnitDbId")
   known_ids <- trait_ids
   found_vars <- bb_find_variables(con, setdiff(unique(all_obs$trait), names(known_ids)))
-  trait_full <- c(attr(found_vars, "full_name"), stats::setNames(names(known_ids), names(known_ids)))
+  # Traits given by id (composed traits made for analyses): their full name
+  # "name|COMP:id", which the upload page needs.
+  known_full <- vapply(names(known_ids), function(n) {
+    if (bb_has_ontology_id(n) || via != "web" || identical(unname(known_ids[[n]]), "(new)")) return(n)
+    f <- bb_find_variable_full(con, n)
+    if (is.na(f)) n else f
+  }, character(1))
+  trait_full <- c(attr(found_vars, "full_name"), stats::setNames(unname(known_full), names(known_ids)))
   trait_ids <- c(found_vars, known_ids)[unique(all_obs$trait)]
   problems <- character(0)
   missing_plots <- setdiff(plot_names, names(plot_ids))
@@ -301,6 +372,15 @@ bb_save_phenotypes <- function(data, con, plot = "plot_name", traits = NULL, tra
       "\"fresh root yield|CO_334:0000013\"."))
   } else {
     for (t in names(trait_ids)) bt_say("  [OK]   trait '", t, "' (id ", trait_ids[[t]], ")\n", sep = "")
+  }
+  checked <- bb_check_trait_values(obs, attr(found_vars, "records") %||% list())
+  obs$value <- checked$value
+  if (length(checked$problems)) {
+    problems <- c(problems, paste0(
+      "Values Breedbase would reject (one bad value rejects the whole upload):\n  ",
+      paste(checked$problems, collapse = "\n  ")))
+  } else if (!length(missing_traits)) {
+    bt_say("  [OK]   values match the traits' scales (numbers, ranges, categories)\n")
   }
   if (length(problems)) stop(paste(problems, collapse = "\n"), call. = FALSE)
 
@@ -362,7 +442,6 @@ bb_save_phenotypes <- function(data, con, plot = "plot_name", traits = NULL, tra
     if (!is.na(o$timestamp[i])) r$observationTimeStamp <- o$timestamp[i]
     r
   }
-  records <- lapply(seq_len(nrow(send_new)), function(i) as_record(send_new, i))
 
   plan <- sprintf("%d new value%s%s%s for %d trait%s on %d plots at %s", nrow(send_new),
                   if (nrow(send_new) == 1) "" else "s",
@@ -395,10 +474,24 @@ bb_save_phenotypes <- function(data, con, plot = "plot_name", traits = NULL, tra
     }
   }
 
+  if (via == "web") {
+    # Breedbase's upload page, Field Book format: the server checks the
+    # whole file, stores it in one transaction and refreshes its cache.
+    rows <- rbind(send_new, send_put)
+    if (nrow(rows)) {
+      bb_save_observations(con, rows, getOption("breedtools.upload_batch", 5000), function(idx) {
+        bb_web_store_values(con, rows[idx, , drop = FALSE], trait_full, overwrite = nrow(send_put) > 0)
+      })
+    }
+    if (nrow(send_put)) bt_say("  [OK]   ", nrow(send_put), " stored values replaced\n", sep = "")
+  } else if (nrow(send_new)) {
+    bb_save_observations(con, send_new, getOption("breedtools.observation_batch", 200), function(idx) {
+      bb_post(con, "observations", lapply(idx, function(i) as_record(send_new, i)), what = "save the phenotypes")
+    })
+  }
   batch <- getOption("breedtools.observation_batch", 200)
-  if (length(records)) bb_save_observations(con, records, send_new, batch)
   # Changed values: BrAPI PUT /observations, keyed by the stored observation.
-  if (nrow(send_put)) {
+  if (via == "brapi" && nrow(send_put)) {
     for (idx in split(seq_len(nrow(send_put)), ceiling(seq_len(nrow(send_put)) / batch))) {
       payload <- stats::setNames(lapply(idx, function(i) as_record(send_put, i)), send_put$observation_db_id[idx])
       bb_put(con, "observations", payload, what = "replace stored phenotypes")
@@ -426,18 +519,19 @@ bb_save_phenotypes <- function(data, con, plot = "plot_name", traits = NULL, tra
   }
   # Breedbase's BrAPI upload does not refresh the phenotype cache that the
   # trial pages and the search wizard read; refresh it so the values show.
-  if (isTRUE(refresh)) breedbase_refresh(con, quiet = FALSE)
+  # The upload page refreshes it itself.
+  if (isTRUE(refresh) && via == "brapi") breedbase_refresh(con, quiet = FALSE)
   invisible(out)
 }
 
 #' Refresh the Breedbase phenotype cache
 #'
-#' Values saved through BrAPI ([save_breedbase_phenotypes()],
+#' Values saved through BrAPI ([save_breedbase_phenotypes()] with `via = "brapi"`,
 #' [save_breedbase_first_stage()]) are in the database at once (the BrAPI
 #' search finds them), but the trial pages and the search wizard of
 #' Breedbase read a cache ("materialized views") that the BrAPI upload does
 #' not refresh. This asks Breedbase to refresh it, like the "Update" button
-#' of the search wizard. The save functions call it after saving. If it
+#' of the search wizard. The save functions call it after a BrAPI save (the upload page refreshes it itself). If it
 #' cannot be reached, the values are still saved: they appear after the next
 #' refresh of the site (usually overnight), or when you click "Update" on the
 #' Search Wizard page.
@@ -536,28 +630,100 @@ bb_format_time <- function(x) {
   out
 }
 
-# Trait ids by name. Breedbase searches the plain trait name and shows it as
-# "name|ONTOLOGY:id"; both forms are accepted.
-bb_find_variables <- function(con, traits) {
-  if (!length(traits)) {
-    out <- stats::setNames(character(0), character(0))
-    attr(out, "full_name") <- out
-    return(out)
-  }
-  base <- trimws(sub("\\|.*$", "", traits))
-  data <- bb_search(con, "variables", list(observationVariableNames = as.list(unique(base)),
-                                           pageSize = 10 * length(unique(base))))
+# Trait name without its trailing ontology id: "name|CO_334:0000013" ->
+# "name". Post-composed traits keep their components:
+# "dry matter|month 6|COMP:0000045" -> "dry matter|month 6".
+bb_trait_base <- function(x) trimws(sub("\\|\\s*[A-Za-z][A-Za-z0-9_]*:[0-9]+\\s*$", "", x))
+
+# TRUE for names ending in an ontology id ("name|CO_334:0000013").
+bb_has_ontology_id <- function(x) grepl("\\|\\s*[A-Za-z][A-Za-z0-9_]*:[0-9]+\\s*$", x)
+
+# Variables by name, as Breedbase's BrAPI gives them. Breedbase searches the
+# trait name (for a post-composed trait, its components joined by "|") and
+# shows it as "name|ONTOLOGY:id"; both forms are accepted. A plain name that
+# matches traits of several ontologies is not resolved (NA).
+bb_variable_records <- function(con, traits) {
+  base <- bb_trait_base(traits)
+  data <- if (length(traits)) bb_search(con, "variables", list(observationVariableNames = as.list(unique(base)),
+                                                               pageSize = 10 * length(unique(base)))) else list()
   full <- vapply(data, function(x) as.character(x$observationVariableName %||% NA_character_), character(1))
-  ids <- vapply(data, function(x) as.character(x$observationVariableDbId %||% NA_character_), character(1))
-  short <- trimws(sub("\\|.*$", "", full))
+  short <- bb_trait_base(full)
   hits <- lapply(seq_along(traits), function(i) {
-    if (grepl("|", traits[i], fixed = TRUE)) which(full == traits[i]) else which(short == base[i])
+    if (bb_has_ontology_id(traits[i])) which(full == trimws(traits[i])) else which(short == base[i])
   })
-  pick <- function(v) vapply(hits, function(h) if (length(h) == 1) v[h] else NA_character_, character(1))
-  out <- stats::setNames(pick(ids), traits)
-  # The full name "trait|ONTOLOGY:id" (what Breedbase analyses need).
-  attr(out, "full_name") <- stats::setNames(pick(full), traits)
+  lapply(hits, function(h) if (length(h) == 1) data[[h]] else NULL)
+}
+
+# Trait ids by name (see bb_variable_records()), with the full name
+# "trait|ONTOLOGY:id" (what Breedbase analyses need) and the BrAPI records
+# (scale, categories) as attributes.
+bb_find_variables <- function(con, traits) {
+  recs <- bb_variable_records(con, traits)
+  get <- function(field) vapply(recs, function(r) as.character(r[[field]] %||% NA_character_), character(1))
+  out <- stats::setNames(get("observationVariableDbId"), traits)
+  attr(out, "full_name") <- stats::setNames(get("observationVariableName"), traits)
+  attr(out, "records") <- stats::setNames(recs, traits)
   out
+}
+
+# Values checked as Breedbase checks them when storing (StorePhenotypes:
+# numbers, minimum/maximum, categories), because Breedbase rejects the whole
+# request for one bad value and returns no reason. Category labels (Field
+# Book exports labels by default) are replaced by the values Breedbase
+# validates ("low" -> "1" for "1=low"); multiple categories are joined by
+# ":". Returns the values and the problems found.
+bb_check_trait_values <- function(obs, records) {
+  problems <- character(0)
+  for (t in intersect(names(records), unique(obs$trait))) {
+    rec <- records[[t]]
+    if (is.null(rec)) next
+    def <- bb_fieldbook_definition(rec)
+    i <- which(obs$trait == t & !obs$value %in% c("NA", "."))
+    if (!length(i)) next
+    show <- function(k, n_max = 5) {
+      paste0(paste0(obs$plot_name[k][seq_len(min(n_max, length(k)))], " = '",
+                    obs$value[k][seq_len(min(n_max, length(k)))], "'", collapse = ", "),
+             if (length(k) > n_max) ", ..." else "")
+    }
+    cats <- if (nzchar(def$categories)) strsplit(def$categories, "/", fixed = TRUE)[[1]] else character(0)
+    if (length(cats)) {
+      scale <- rec$scale$validValues$categories %||% list()
+      labels <- vapply(scale, function(c) if (is.list(c)) as.character(c$label %||% "") else "", character(1))
+      codes <- vapply(scale, function(c) if (is.list(c)) as.character(c$value %||% c$label %||% "") else as.character(c),
+                      character(1))
+      label_to_code <- stats::setNames(codes, labels)[nzchar(labels) & !duplicated(labels)]
+      parts <- strsplit(obs$value[i], ":", fixed = TRUE)
+      fixed <- lapply(parts, function(p) {
+        p <- trimws(p)
+        swap <- !p %in% cats & p %in% names(label_to_code)
+        p[swap] <- label_to_code[p[swap]]
+        p
+      })
+      bad <- vapply(fixed, function(p) !length(p) || any(!p %in% cats), logical(1))
+      n_swapped <- sum(vapply(seq_along(fixed), function(k) !identical(fixed[[k]], trimws(parts[[k]])), logical(1)) & !bad)
+      obs$value[i[!bad]] <- vapply(fixed[!bad], paste, character(1), collapse = ":")
+      if (n_swapped) bt_say("  [OK]   '", t, "': ", n_swapped, " category labels given as their values (",
+                            paste(names(label_to_code), label_to_code, sep = " -> ", collapse = ", "), ")
+", sep = "")
+      if (any(bad)) {
+        problems <- c(problems, paste0("'", t, "': ", sum(bad), " values are not among its categories (",
+                                       paste(cats, collapse = ", "), "): ", show(i[bad])))
+      }
+    } else if (def$format %in% c("numeric", "percent", "counter")) {
+      x <- suppressWarnings(as.numeric(obs$value[i]))
+      bad <- is.na(x)
+      if (any(bad)) problems <- c(problems, paste0("'", t, "': ", sum(bad), " values are not numbers: ", show(i[bad])))
+      lo <- suppressWarnings(as.numeric(def$minimum))
+      hi <- suppressWarnings(as.numeric(def$maximum))
+      low <- !bad & !is.na(lo) & x < lo
+      high <- !bad & !is.na(hi) & x > hi
+      if (any(low)) problems <- c(problems, paste0("'", t, "': ", sum(low), " values are below its minimum ",
+                                                   def$minimum, ": ", show(i[low])))
+      if (any(high)) problems <- c(problems, paste0("'", t, "': ", sum(high), " values are above its maximum ",
+                                                    def$maximum, ": ", show(i[high])))
+    }
+  }
+  list(value = obs$value, problems = problems)
 }
 
 # Stored observations of these plots and traits, searched a few plots at a
@@ -581,25 +747,37 @@ bb_search_observations <- function(con, obs) {
 # stored (the server may still finish), and send what is missing in batches
 # half the size, down to `breedtools.observation_min_batch` values; later
 # batches keep the smaller size.
-bb_save_observations <- function(con, records, send_new, batch) {
+bb_save_observations <- function(con, send_new, batch, send) {
   wait <- getOption("breedtools.write_wait", 20)
   checks <- getOption("breedtools.write_checks", 9)
   min_batch <- max(1L, as.integer(getOption("breedtools.observation_min_batch", 25)))
   size <- max(1L, as.integer(batch))
-  total <- length(records)
+  total <- nrow(send_new)
   todo <- seq_len(total)
   failed_small <- 0L
   n_post <- 0L
   while (length(todo)) {
     idx <- todo[seq_len(min(size, length(todo)))]
     what <- sprintf("save %d values (%d of %d saved so far)", length(idx), total - length(todo), total)
-    res <- tryCatch(bb_post(con, "observations", records[idx], what = "save the phenotypes"),
-                    breedbase_error = function(e) e)
+    saved <- total - length(todo)
+    res <- tryCatch(send(idx), breedbase_error = function(e) e, error = function(e) {
+      stop(conditionMessage(e), if (saved) paste0(" (", saved, " of ", total, " values were saved before this; ",
+                                                  "run the save again after fixing: they are not sent again)"),
+           call. = FALSE)
+    })
     n_post <- n_post + 1L
     if (!inherits(res, "breedbase_error")) {
       todo <- setdiff(todo, idx)
     } else {
-      if (!isTRUE(res$busy)) stop(res)
+      if (!isTRUE(res$busy)) {
+        if (grepl("did not pass the checks", conditionMessage(res), fixed = TRUE)) {
+          stop("Breedbase rejected ", length(idx), " values (", total - length(todo), " of ", total,
+               " saved before): one or more did not pass its checks, and it does not say which. ",
+               "Check the trait definitions in Breedbase (scale, minimum, maximum, categories) against the ",
+               "values; run the save again after fixing them: what was saved is not sent again.", call. = FALSE)
+        }
+        stop(res)
+      }
       why <- if (is.na(res$code)) "no answer in time" else paste("HTTP", res$code)
       bt_say("  ...    the server was slow to ", what, " (", why, "); checking whether it was done\n", sep = "")
       found <- rep(FALSE, length(idx))
@@ -634,6 +812,24 @@ bb_save_observations <- function(con, records, send_new, batch) {
     }
   }
   invisible(total)
+}
+
+# Values saved through Breedbase's upload page in the Field Book format
+# (plot_name, trait, value, timestamp): checked by the server (verify),
+# then stored (store). Traits are given by their full Breedbase name.
+bb_web_store_values <- function(con, rows, trait_full, overwrite = FALSE) {
+  full <- unname(trait_full[rows$trait])
+  f <- data.frame(plot_name = rows$plot_name, trait = ifelse(is.na(full), rows$trait, full), value = rows$value,
+                  timestamp = ifelse(is.na(rows$timestamp), "", bb_norm_time(rows$timestamp)),
+                  stringsAsFactors = FALSE)
+  path <- tempfile("breedtools_fieldbook_", fileext = ".csv")
+  on.exit(unlink(path), add = TRUE)
+  bb_write_csv(f, path)
+  fields <- list(upload_fieldbook_phenotype_data_level = "plots")
+  if (isTRUE(overwrite)) fields$phenotype_upload_overwrite_values <- "1"
+  bb_phenotype_upload(con, "verify", fields, path, kind = "fieldbook")
+  bb_phenotype_upload(con, "store", fields, path, kind = "fieldbook")
+  invisible(TRUE)
 }
 
 # How many of these values are stored (same plot, trait and value).

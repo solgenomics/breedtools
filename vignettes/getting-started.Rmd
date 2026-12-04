@@ -85,14 +85,28 @@ save_breedbase(rc, con, trial_name = trial_name, year = 2026,
 ## 3. Export field and trait files for offline collection
 
 `phenotype_template()` gives the plots the same names as the database
-upload. Leave its `traits` argument empty for a Field Book field file;
-measurements are defined separately by `trait_template()`.
+upload. Leave its `traits` argument empty for a Field Book field file and
+give `output_file` to write it as CSV. Measurements are defined separately,
+in a `.trt` trait file.
+
+With a connection, `breedbase_trait_template()` reads the trait
+definitions (format, allowed range, categories, description) from
+Breedbase. It stops on any name Breedbase does not know, so a typo is
+caught before collection rather than at upload. Post-composed traits are
+given by their Breedbase name, e.g. `"dry matter content percentage|month 6"`.
+
+```{r field-book-traits-breedbase, eval=FALSE}
+breedbase_trait_template(con, trait,
+  output_file = "AYT_traits.trt")
+```
+
+Without a connection, define the traits yourself with `trait_template()`:
 
 ```{r field-book-files}
 output_dir <- tempdir()  # use a persistent folder for your real trial
-field <- phenotype_template(rc, trial_name, location = location)
 field_file <- file.path(output_dir, "AYT_2026_Ibadan.csv")
-write.csv(field, field_file, row.names = FALSE, na = "")
+field <- phenotype_template(rc, trial_name, location = location,
+                            output_file = field_file)
 traits <- trait_template(
   trait, minimum = 0, details = "Fresh root yield in t/ha",
   output_file = file.path(output_dir, "AYT_traits.trt")
@@ -111,21 +125,21 @@ transfer method. No mobile BrAPI connection is required.
 2. In **Traits > Import/Export**, import `AYT_traits.trt`. These definitions
    configure the app; they do not create ontology terms in Breedbase.
 3. Collect the measurements offline.
-4. Export in **Table** format with **all imported columns**, including
-   `plot_name`, and transfer the resulting CSV back to your computer.
+4. Export in **Database** format (it keeps repeated measurements and their
+   timestamps), with **Bundle media data** if you took photos, and transfer
+   the exported file to your computer.
 
 The app's [field](https://field-book.readthedocs.io/en/latest/fields.html),
 [trait](https://field-book.readthedocs.io/en/latest/traits.html) and
 [export](https://field-book.readthedocs.io/en/latest/export.html) documentation
-explains these options. Table format retains only the first repeated
-measurement. For repeated observations, use Database format and map its
-plot, trait, value and timestamp columns explicitly in
-`save_breedbase_phenotypes()`.
+explains these options. The Table format holds one value per plot and
+trait, so repeated measurements are lost; `read_fieldbook()` reads both.
 
 ## 4. Read and save the phenotypes
 
-For this walkthrough, simulate a completed field sheet and write it to CSV.
-In practice, use the file exported by Field Book instead.
+For this walkthrough, simulate a completed field sheet and write it to CSV,
+as a Field Book Table export would. In practice, use the file exported by
+Field Book instead.
 
 ```{r simulate-observations}
 set.seed(2026)
@@ -135,21 +149,31 @@ observations_file <- file.path(output_dir, "AYT_2026_Ibadan_observed.csv")
 write.csv(observed, observations_file, row.names = FALSE, na = "")
 ```
 
-Preserve trait names, including spaces, when reading. Read identifiers as
-text so they are not reformatted. Select measurement columns explicitly
-so metadata added by the app is not treated as a trait.
+`read_fieldbook()` reads the export (a CSV, the exported zip or a folder)
+into one row per value. Trait names are kept as they are, empty cells and
+`NA` are left out, and photos are linked to their plots and traits.
 
 ```{r read-phenotypes}
-observed <- read.csv(observations_file, check.names = FALSE,
-                     colClasses = "character", na.strings = c("", "NA"))
-observations <- save_breedbase_phenotypes(observed, traits = trait, dry_run = TRUE)
+fb <- read_fieldbook(observations_file)
+fb
+observations <- save_breedbase_phenotypes(fb, traits = trait, dry_run = TRUE)
 ```
 
-The trial's plots and the trait must already exist before uploading:
+The trial's plots and the trait must already exist before uploading.
+Photos in the export are saved on the same plots:
 
 ```{r save-phenotypes, eval=FALSE}
-save_breedbase_phenotypes(observed, con, traits = trait, dry_run = TRUE)
-save_breedbase_phenotypes(observed, con, traits = trait)
+save_breedbase_phenotypes(fb, con, dry_run = TRUE)
+save_breedbase_phenotypes(fb, con)
+save_breedbase_images(fb, con, trials = trial_name, dry_run = TRUE)
+save_breedbase_images(fb, con, trials = trial_name)
+```
+
+For the analysis below, read the same file as a table:
+
+```{r read-table}
+observed <- read.csv(observations_file, check.names = FALSE,
+                     colClasses = "character", na.strings = c("", "NA"))
 ```
 
 ## 5. Analyse the collected observations

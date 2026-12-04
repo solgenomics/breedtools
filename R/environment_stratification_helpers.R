@@ -17,6 +17,7 @@
 #' @keywords internal
 #' @export
 normalize_column_name <- function(x) {
+  x <- bb_trait_base(x)
   x <- gsub("\\.CO.*", "", x)
   x <- gsub("\\|CO_.*", "", x)
   x <- gsub("\\.", " ", x)

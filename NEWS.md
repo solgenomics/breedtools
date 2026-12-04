@@ -1,5 +1,43 @@
 # breedtools (development version)
 
+* `save_breedbase_phenotypes()` (and the functions built on it) now writes
+  through Breedbase's phenotype upload page in its Field Book format
+  (`via = "web"`): Breedbase checks the whole file and stores it in one
+  transaction, reports which values it rejects, and refreshes its phenotype
+  cache itself. That is two requests per 5000 values instead of a BrAPI
+  request per 200 values plus a cache refresh. `via = "brapi"` (or
+  `options(breedtools.phenotype_upload = "brapi")`) keeps the BrAPI upload.
+  The web route needs the website (`site_username` on password-protected
+  sites) and a curator account to replace stored values.
+
+* `read_fieldbook()` reads a Field Book export (CSV, zip or folder; Database
+  or Table format) into one row per value for `save_breedbase_phenotypes()`,
+  which uses it as it is. Repeated measurements keep their timestamps
+  (converted to `YYYY-MM-DD HH:MM:SS`); empty cells, `NA`, audio and video
+  are left out. Photo values are linked to the plot and trait of their row
+  and found in the export or `photo_dir`, so `save_breedbase_images(fb, con)`
+  saves them without reading plot names from the file names.
+* `save_breedbase_phenotypes()` checks the values against the trait
+  definitions (numbers, minimum, maximum, categories) before sending,
+  using the trait search it already makes. Breedbase rejects a whole upload
+  for one bad value with only "did not pass the checks"; every bad value is
+  now listed with its plot. Category labels (Field Book's default export)
+  are sent as their category values.
+
+* `breedbase_trait_template()` writes a Field Book `.trt` file from the
+  trait definitions in Breedbase (format, allowed range, categories with
+  their labels, description). Unknown trait names are reported before
+  collection, so the observations exported by Field Book upload without
+  renaming.
+* `phenotype_template()` gains `output_file` to write the Field Book field
+  CSV directly.
+* Post-composed traits (e.g. `"dry matter content percentage|month 6"`,
+  with or without `|COMP:id`) are found by name when saving and reading
+  phenotypes and images; before, only the text before the first `|` was
+  searched. `save_breedbase_first_stage()` accepts a composed trait in
+  `as_trait`. `breedbase_phenotypes()` returns trait columns as plain
+  vectors.
+
 * `save_breedbase_genotypes()` creates the genotyping project and protocol
   and loads a VCF file or a DArTseq SNP report (1-row or 2-row, converted
   to VCF) in one call. `dry_run = TRUE` reads the file and checks every

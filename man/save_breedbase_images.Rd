@@ -16,8 +16,10 @@ save_breedbase_images(
 }
 \arguments{
 \item{images}{A folder (searched with its subfolders), zip file(s), photo
-files, or a data frame with columns \code{file} and \code{plot_name} (and
-optionally \code{trait}). JPEG, PNG and GIF files are uploaded.}
+files, a data frame with columns \code{file} and \code{plot_name} (and
+optionally \code{trait}), or data from \code{\link[=read_fieldbook]{read_fieldbook()}}, whose photos are
+linked to the plot and trait of the export (no names are read from the
+files). JPEG, PNG and GIF files are uploaded.}
 
 \item{con}{A connection from \code{\link[=breedbase_login]{breedbase_login()}}. Without it (and
 \code{dry_run = TRUE}), the photos found and the plot and trait read from

@@ -146,8 +146,24 @@ can collect data without a BrAPI connection. Create two local files:
 
 ```r
 # Plot metadata only; measurements are defined in the separate trait file
-field <- phenotype_template(rc, "AYT_2026_Ibadan", location = "Ibadan")
-write.csv(field, "AYT_2026_Ibadan.csv", row.names = FALSE, na = "")
+phenotype_template(rc, "AYT_2026_Ibadan", location = "Ibadan",
+                   output_file = "AYT_2026_Ibadan.csv")
+
+# Trait definitions read from Breedbase (format, range, categories,
+# description), so the names match the database before collection starts
+breedbase_trait_template(con,
+  c("fresh root yield", "dry matter content percentage|month 6"),
+  output_file = "AYT_traits.trt")
+```
+
+`breedbase_trait_template()` stops on a trait that Breedbase does not have,
+so a typo is caught before the season rather than at upload. Post-composed
+traits (a trait combined with a time point, tissue, etc.) are given by
+their Breedbase name, e.g. `"dry matter content percentage|month 6"`, and
+take the format and range of the measured trait. Without a connection,
+define the traits yourself with `trait_template()`:
+
+```r
 trait_template(
   c("fresh root yield", "dry matter content percentage"),
   minimum = 0, maximum = c(NA, 100),
@@ -164,30 +180,41 @@ coordinates, use `plot_number` and `accession` for navigation. In
 See Field Book's [field import](https://field-book.readthedocs.io/en/latest/fields.html)
 and [trait import](https://field-book.readthedocs.io/en/latest/traits.html) instructions.
 
-Export the observations in **Table** format with **all imported columns**
-and transfer the CSV back to your computer:
+In Field Book's [export](https://field-book.readthedocs.io/en/latest/export.html),
+choose the **Database** format (it keeps repeated measurements and their
+timestamps) and **Bundle media data** to include the photos. Copy the
+exported zip to your computer, read it and save the values and photos:
 
 ```r
-observed <- read.csv("AYT_2026_Ibadan_observed.csv", check.names = FALSE,
-                     colClasses = "character", na.strings = c("", "NA"))
-save_breedbase_phenotypes(observed, con, traits = "fresh root yield", dry_run = TRUE)
-save_breedbase_phenotypes(observed, con, traits = "fresh root yield")
+fb <- read_fieldbook("AYT_2026_Ibadan_export.zip")
+fb   # values, traits, plots and photos found
+
+save_breedbase_phenotypes(fb, con, dry_run = TRUE)   # check first
+save_breedbase_phenotypes(fb, con)
+
+save_breedbase_images(fb, con, trials = "AYT_2026_Ibadan", dry_run = TRUE)
+save_breedbase_images(fb, con, trials = "AYT_2026_Ibadan", tag = "AYT_2026")
 ```
 
+`read_fieldbook()` reads a `.csv`, the exported `.zip` or a folder, in the
+Database or the Table format. It leaves out empty cells, Field Book's `NA`
+and audio/video values. It takes photo file names out of the values and
+links each photo to the plot and trait of its row, so the file names do not
+have to be parsed. If the export has no media, give the photos folder copied
+from the device with `photo_dir = ...`. Choose traits with
+`save_breedbase_phenotypes(fb, con, traits = ...)`.
+
 Keep plot names unchanged, save the trial before uploading observations,
-and use trait names that already exist in Breedbase. `trait_template()`
-defines local app traits; it does not create database ontology terms.
-Always supply the measurement columns through `traits` so extra app
-metadata is not interpreted as a trait. Field Book's
-[Table export](https://field-book.readthedocs.io/en/latest/export.html)
-retains only the first repeated measurement; use Database format with
-explicit plot/trait/value/timestamp mappings for repeated observations.
+and use trait names that already exist in Breedbase (`breedbase_trait_template()`
+checks this). Neither trait function creates database ontology terms. The
+Table format holds one value per plot and trait, so repeated measurements
+are lost; use the Database format for them.
 
-### Photos
+### Photos without an export
 
-Field Book names each photo after its plot and trait
-(`<plot>_<trait>_<n>_<time>.jpg`). Copy the photos folder from the device,
-or use Field Book's exported zip, and save them on the plots of the trial:
+Photos alone can also be saved from a folder copied from the device or a
+zip. Field Book names each photo after its plot and trait
+(`<plot>_<trait>_<n>_<time>.jpg`), and the plot is found from the name:
 
 ```r
 save_breedbase_images("AYT_2026_Ibadan_photos.zip", con,
@@ -438,8 +465,10 @@ check_reset(); check_design(rc); check_summary()
 | `as_breedbase_design()` | Converts an agricolae field book only (column mapping) |
 | `save_breedbase()` | Saves a design as a new trial with its plots and their GPS coordinates (`dry_run = TRUE` previews it) |
 | `breedbase_trial_plots()` | Reads the plots of a saved trial |
-| `phenotype_template()` | Makes a phenotyping sheet with the Breedbase plot names |
-| `trait_template()` | Creates a Field Book trait table and optional `.trt` file for offline collection |
+| `phenotype_template()` | Makes a phenotyping sheet with the Breedbase plot names (optionally written as a Field Book field CSV) |
+| `breedbase_trait_template()` | Creates a Field Book `.trt` file from trait definitions in Breedbase, including post-composed traits |
+| `trait_template()` | Creates a Field Book trait table and optional `.trt` file without a connection |
+| `read_fieldbook()` | Reads a Field Book export (CSV, zip or folder) into values and linked photos for upload |
 
 ```r
 con <- breedbase_login("https://your-breedbase.org", "your_username")

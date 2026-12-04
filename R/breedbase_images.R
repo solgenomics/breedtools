@@ -27,8 +27,10 @@
 #' check that every file arrived.
 #'
 #' @param images A folder (searched with its subfolders), zip file(s), photo
-#'   files, or a data frame with columns `file` and `plot_name` (and
-#'   optionally `trait`). JPEG, PNG and GIF files are uploaded.
+#'   files, a data frame with columns `file` and `plot_name` (and
+#'   optionally `trait`), or data from [read_fieldbook()], whose photos are
+#'   linked to the plot and trait of the export (no names are read from the
+#'   files). JPEG, PNG and GIF files are uploaded.
 #' @param con A connection from [breedbase_login()]. Without it (and
 #'   `dry_run = TRUE`), the photos found and the plot and trait read from
 #'   each file name are returned, without contacting a server.
@@ -211,6 +213,13 @@ save_breedbase_images <- function(images, con = NULL, trials = NULL, traits = TR
 # (file, plot_name, trait). One row per file: file, stem (name without
 # extension), plot_name and trait (NA when not given).
 bb_image_files <- function(images) {
+  if (inherits(images, "fieldbook_data")) {
+    images <- attr(images, "photos")
+    if (is.null(images) || !nrow(images)) {
+      stop("No photo files in this Field Book data. Export with \"bundle media data\", or give the photos ",
+           "folder to read_fieldbook(photo_dir = ...).", call. = FALSE)
+    }
+  }
   if (is.data.frame(images)) {
     if (!all(c("file", "plot_name") %in% names(images))) {
       stop("A data frame of photos needs columns `file` and `plot_name` (and optionally `trait`).", call. = FALSE)

@@ -87,7 +87,11 @@ phenotypic data are saved to the same plots.
 \item Phenotypes: \code{\link[=phenotype_template]{phenotype_template()}} (sheet with the plot names),
 \code{\link[=save_breedbase_phenotypes]{save_breedbase_phenotypes()}} (values by plot and trait name)
 \item Offline Field Book collection: \code{\link[=phenotype_template]{phenotype_template()}} (field CSV
-with no trait columns), \code{\link[=trait_template]{trait_template()}} (trait definitions as \code{.trt})
+with no trait columns), \code{\link[=breedbase_trait_template]{breedbase_trait_template()}} (trait
+definitions read from Breedbase, as \code{.trt}) or \code{\link[=trait_template]{trait_template()}}
+(trait definitions given locally); \code{\link[=read_fieldbook]{read_fieldbook()}} reads the
+export back for \code{\link[=save_breedbase_phenotypes]{save_breedbase_phenotypes()}} and
+\code{\link[=save_breedbase_images]{save_breedbase_images()}}
 \item Analysis results: \code{\link[=first_stage_values]{first_stage_values()}} and
 \code{\link[=save_breedbase_first_stage]{save_breedbase_first_stage()}} (plot values as a trait of the field
 plots, trait made by \code{\link[=breedbase_adjusted_trait]{breedbase_adjusted_trait()}});

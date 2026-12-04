@@ -10,7 +10,8 @@ phenotype_template(
   traits = character(0),
   plot_name_pattern = NULL,
   plot_names = NULL,
-  location = NULL
+  location = NULL,
+  output_file = NULL
 )
 }
 \arguments{
@@ -33,10 +34,15 @@ used, when it has them.}
 \item{location}{The Breedbase location of the trial, needed when the
 plot names are made here with the \code{{location}} field (the default
 pattern) and the design has no stored plot names.}
+
+\item{output_file}{Optional path to a \code{.csv} file. The table is written
+as UTF-8 CSV with empty missing cells and no row names, ready to import
+in Field Book or to fill in a spreadsheet.}
 }
 \value{
 A tibble: \code{plot_name}, \code{trial_name}, \code{accession}, \code{plot_number},
 \code{block}, \code{rep}, \code{row}, \code{col}, \code{is_check} and one column per trait.
+The table is also returned (invisibly) when \code{output_file} is supplied.
 }
 \description{
 Makes a table with one row per plot, the plot names that
@@ -47,19 +53,18 @@ it in (in R or in a spreadsheet) and upload it with
 }
 \section{Offline collection with Field Book}{
 
-Export a field file with \code{utils::write.csv(phenotype_template(design, trial_name, location = location), "field.csv", row.names = FALSE, na = "")}.
+Export a field file with \code{phenotype_template(design, trial_name, location = location, output_file = "field.csv")}.
 Leave \code{traits} empty: the field file describes plots; use
+\code{\link[=breedbase_trait_template]{breedbase_trait_template()}} (trait definitions read from Breedbase) or
 \code{\link[=trait_template]{trait_template()}} to make a separate \code{.trt} file defining measurements.
 In Field Book, import the field CSV with \code{plot_name} as the unique
 identifier and \code{row}/\code{col} as the primary/secondary identifiers (or
 \code{plot_number}/\code{accession} for a design without coordinates). Import the
-\code{.trt} in Traits, then collect offline. Export in Table format with all
-imported columns. Read the CSV with \code{check.names = FALSE} to preserve
-trait names and supply \code{traits} explicitly to \code{\link[=save_breedbase_phenotypes]{save_breedbase_phenotypes()}}.
-Use trait names recognized by Breedbase; keep \code{plot_name} unchanged.
-Table exports retain only the first repeated measurement; use Field
-Book's Database export and explicit \code{plot}, \code{trait}, \code{value}, and
-\code{timestamp} mappings when repeated measurements are needed.
+\code{.trt} in Traits, then collect offline. Export in the Database format
+(which keeps repeated measurements), and read the export with \code{\link[=read_fieldbook]{read_fieldbook()}}; its result
+goes to \code{\link[=save_breedbase_phenotypes]{save_breedbase_phenotypes()}} and its photos to
+\code{\link[=save_breedbase_images]{save_breedbase_images()}}. Use trait names recognized by Breedbase; keep
+\code{plot_name} unchanged.
 }
 
 \examples{
@@ -68,5 +73,9 @@ rc <- augmented_row_column_design(paste0("G", 1:108), paste0("C", 1:4),
 sheet <- phenotype_template(rc, "AYT_2026", location = "Ibadan",
                             traits = c("fresh root yield", "dry matter content percentage"))
 head(sheet)
+
+# A Field Book field file (plots only; traits go in a .trt file)
+path <- tempfile(fileext = ".csv")
+phenotype_template(rc, "AYT_2026", location = "Ibadan", output_file = path)
 
 }

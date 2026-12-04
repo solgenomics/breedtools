@@ -18,12 +18,12 @@ breedbase_refresh(con, views = c("phenotypes", "fullview"), quiet = FALSE)
 Invisibly, \code{TRUE} if Breedbase accepted the refresh, else \code{FALSE}.
 }
 \description{
-Values saved through BrAPI (\code{\link[=save_breedbase_phenotypes]{save_breedbase_phenotypes()}},
+Values saved through BrAPI (\code{\link[=save_breedbase_phenotypes]{save_breedbase_phenotypes()}} with \code{via = "brapi"},
 \code{\link[=save_breedbase_first_stage]{save_breedbase_first_stage()}}) are in the database at once (the BrAPI
 search finds them), but the trial pages and the search wizard of
 Breedbase read a cache ("materialized views") that the BrAPI upload does
 not refresh. This asks Breedbase to refresh it, like the "Update" button
-of the search wizard. The save functions call it after saving. If it
+of the search wizard. The save functions call it after a BrAPI save (the upload page refreshes it itself). If it
 cannot be reached, the values are still saved: they appear after the next
 refresh of the site (usually overnight), or when you click "Update" on the
 Search Wizard page.

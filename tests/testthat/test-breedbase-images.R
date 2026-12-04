@@ -137,3 +137,27 @@ test_that("photo names without a server", {
   expect_equal(p$trait, c("RootPhoto", NA, NA))
   expect_error(save_breedbase_images(tempfile()), "Not found")
 })
+
+test_that("photos of a Field Book export are saved on the plot and trait the export names", {
+  skip_if_not_installed("httr2")
+  dir <- tempfile("fb_")
+  dir.create(file.path(dir, "media"), recursive = TRUE)
+  # File names that do not follow Field Book's pattern: only the export links them.
+  writeBin(as.raw(1:50), file.path(dir, "media", "IMG_0001.jpg"))
+  writeBin(as.raw(1:50), file.path(dir, "media", "IMG_0002.jpg"))
+  writeLines(c("plot_name,trait,value,timestamp,person,location,number,attached_photo",
+               "T1_G1_1_1,RootPhoto,IMG_0001.jpg,2026-05-13 04:50:36.000-05:00,jdoe,,1,",
+               "T1_G2_1_1,RootPhoto,IMG_0002.jpg,2026-05-13 04:52:10.000-05:00,jdoe,,1,"),
+             file.path(dir, "AYT_database.csv"))
+  capture_msgs(fb <- read_fieldbook(dir))
+  fake <- fake_image_server()
+  con <- structure(list(url = "https://bb.example.org", token = "TOKEN123"), class = "breedbase_connection")
+  httr2::with_mocked_responses(fake$mock, {
+    capture_msgs(res <- save_breedbase_images(fb, con, trials = "T1", confirm = FALSE))
+    expect_equal(res$status, c("saved", "saved"))
+    units <- vapply(fake$state$images, `[[`, "", "observationUnitDbId")
+    expect_setequal(units, c("11", "13"))
+    expect_true(all(vapply(fake$state$images, function(im) identical(unlist(im$descriptiveOntologyTerms), "77"),
+                           logical(1))))
+  })
+})
