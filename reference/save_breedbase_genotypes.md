@@ -176,7 +176,7 @@ writeLines(c("##fileformat=VCFv4.2",
 # Read and check the file (no server needed):
 chk <- save_breedbase_genotypes(vcf, project = "GBS_2026", protocol = "GBS_2026_ApeKI",
                                 dry_run = TRUE)
-#> Reading file213a74ade098.vcf
+#> Reading file20b25c7071a5.vcf
 #>   [OK]   VCF: 1 markers, 2 samples
 #> Dry run without a connection: only the file was checked.
 #> The file is ready; connect (con = breedbase_login(...)) to check the names in Breedbase.

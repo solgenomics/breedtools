@@ -7,7 +7,7 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/solgenomics/breedtools/blob/main/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/solgenomics/breedtools/blob/v0.2.0/DESCRIPTION)
 
 Simoes CC (2026). *breedtools: Design, Analysis and 'Breedbase' Storage
 of Plant Breeding Trials*. R package version 0.2.0,
