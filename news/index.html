@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">breedtools</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -38,7 +38,7 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="development version" id="breedtools-development-version">breedtools (development version)<a class="anchor" aria-label="anchor" href="#breedtools-development-version"></a></h2>
+<h2 class="pkg-version" data-toc-text="0.2.0" id="breedtools-020">breedtools 0.2.0<a class="anchor" aria-label="anchor" href="#breedtools-020"></a></h2>
 <ul><li><p><code><a href="../reference/save_breedbase_phenotypes.html">save_breedbase_phenotypes()</a></code> (and the functions built on it) now writes through Breedbase’s phenotype upload page in its Field Book format (<code>via = "web"</code>): Breedbase checks the whole file and stores it in one transaction, reports which values it rejects, and refreshes its phenotype cache itself. That is two requests per 5000 values instead of a BrAPI request per 200 values plus a cache refresh. <code>via = "brapi"</code> (or <code>options(breedtools.phenotype_upload = "brapi")</code>) keeps the BrAPI upload. The web route needs the website (<code>site_username</code> on password-protected sites) and a curator account to replace stored values.</p></li>
 <li><p><code><a href="../reference/read_fieldbook.html">read_fieldbook()</a></code> reads a Field Book export (CSV, zip or folder; Database or Table format) into one row per value for <code><a href="../reference/save_breedbase_phenotypes.html">save_breedbase_phenotypes()</a></code>, which uses it as it is. Repeated measurements keep their timestamps (converted to <code>YYYY-MM-DD HH:MM:SS</code>); empty cells, <code>NA</code>, audio and video are left out. Photo values are linked to the plot and trait of their row and found in the export or <code>photo_dir</code>, so <code>save_breedbase_images(fb, con)</code> saves them without reading plot names from the file names.</p></li>
 <li><p><code><a href="../reference/save_breedbase_phenotypes.html">save_breedbase_phenotypes()</a></code> checks the values against the trait definitions (numbers, minimum, maximum, categories) before sending, using the trait search it already makes. Breedbase rejects a whole upload for one bad value with only “did not pass the checks”; every bad value is now listed with its plot. Category labels (Field Book’s default export) are sent as their category values.</p></li>

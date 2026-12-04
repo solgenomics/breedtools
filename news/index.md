@@ -1,6 +1,6 @@
 # Changelog
 
-## breedtools (development version)
+## breedtools 0.2.0
 
 - [`save_breedbase_phenotypes()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_phenotypes.md)
   (and the functions built on it) now writes through Breedbase’s
