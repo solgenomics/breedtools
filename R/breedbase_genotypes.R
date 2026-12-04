@@ -79,7 +79,8 @@
 #' writeLines(c("##fileformat=VCFv4.2",
 #'              paste("#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT",
 #'                    "TMEB419", "IITA-TMS-IBA30572", sep = "\t"),
-#'              paste("1", "1000", "S1_1000", "A", "G", ".", "PASS", ".", "GT", "0/0", "0/1", sep = "\t")),
+#'              paste("1", "1000", "S1_1000", "A", "G", ".", "PASS", ".", "GT",
+#'                    "0/0", "0/1", sep = "\t")),
 #'            vcf)
 #' # Read and check the file (no server needed):
 #' chk <- save_breedbase_genotypes(vcf, project = "GBS_2026", protocol = "GBS_2026_ApeKI",

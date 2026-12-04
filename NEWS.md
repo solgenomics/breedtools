@@ -1,4 +1,4 @@
-# breedtools (development version)
+# breedtools 0.2.0
 
 * `save_breedbase_phenotypes()` (and the functions built on it) now writes
   through Breedbase's phenotype upload page in its Field Book format
