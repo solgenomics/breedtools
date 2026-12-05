@@ -1,6 +1,6 @@
 # Changelog
 
-## breedtools (development version)
+## breedtools 0.3.0
 
 - [`save_breedbase_images()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_images.md)
   takes a photo list, like Breedbase’s `load_images.pl`:
