@@ -310,6 +310,7 @@ biologically best design.</p>
 <span class="r-in"><span><span class="co"># Only the number of field rows is known. With three checks, the first</span></span></span>
 <span class="r-in"><span><span class="co"># option is the layout of Piepho and Williams (2016, Fig. 2): a 9 x 6 field</span></span></span>
 <span class="r-in"><span><span class="co"># of six 3 x 3 blocks, each check once per block (error df = 0).</span></span></span>
+<span class="r-in"><span><span class="co"># Add `min_error_df = 1` to require positive error df for every layout.</span></span></span>
 <span class="r-in"><span><span class="fu">design_options</span><span class="op">(</span><span class="fl">36</span>, design <span class="op">=</span> <span class="st">"augmented_row_column"</span>, n_checks <span class="op">=</span> <span class="fl">3</span>, rows_in_field <span class="op">=</span> <span class="fl">9</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 6 × 30</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   option design               n_entries n_checks rows_in_field cols_in_field</span>
@@ -327,43 +328,9 @@ biologically best design.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   checks_per_block &lt;list&gt;, plots_per_location &lt;int&gt;, total_plots &lt;dbl&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   field_plots &lt;dbl&gt;, unused_plots &lt;dbl&gt;, check_plots &lt;dbl&gt;, n_repeated &lt;int&gt;,</span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   n_blocks &lt;int&gt;, error_df &lt;dbl&gt;, method &lt;chr&gt;, generator &lt;chr&gt;, …</span></span>
-<span class="r-in"><span><span class="co"># Require positive error df for every layout:</span></span></span>
-<span class="r-in"><span><span class="fu">design_options</span><span class="op">(</span><span class="fl">36</span>, design <span class="op">=</span> <span class="st">"augmented_row_column"</span>, n_checks <span class="op">=</span> <span class="fl">3</span>, rows_in_field <span class="op">=</span> <span class="fl">9</span>,</span></span>
-<span class="r-in"><span>               min_error_df <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 6 × 30</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   option design               n_entries n_checks rows_in_field cols_in_field</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span>      1 augmented_row_column        36        3             9             6</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span>      2 augmented_row_column        36        3             9             6</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span>      3 augmented_row_column        36        3             9             6</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span>      4 augmented_row_column        36        3             9             7</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">5</span>      5 augmented_row_column        36        3             9             7</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">6</span>      6 augmented_row_column        36        3             9             7</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># ℹ 24 more variables: square_check_blocks &lt;lgl&gt;, n_locations &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   n_reps &lt;int&gt;, rows_per_block &lt;int&gt;, rows_per_rowgroup &lt;list&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   cols_per_colgroup &lt;list&gt;, cols_per_block &lt;int&gt;, rows_per_rep &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   cols_per_rep &lt;int&gt;, block_size &lt;int&gt;, n_candidates &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   checks_per_block &lt;list&gt;, plots_per_location &lt;int&gt;, total_plots &lt;dbl&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   field_plots &lt;dbl&gt;, unused_plots &lt;dbl&gt;, check_plots &lt;dbl&gt;, n_repeated &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   n_blocks &lt;int&gt;, error_df &lt;dbl&gt;, method &lt;chr&gt;, generator &lt;chr&gt;, …</span></span>
-<span class="r-in"><span><span class="co"># Partial replication at three locations:</span></span></span>
-<span class="r-in"><span><span class="fu">design_options</span><span class="op">(</span><span class="fl">100</span>, design <span class="op">=</span> <span class="st">"prep"</span>, n_locations <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 6 × 30</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   option design n_entries n_checks rows_in_field cols_in_field</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span>      1 prep         100        0            13             9</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span>      2 prep         100        0            10            12</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span>      3 prep         100        0             9            14</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span>      4 prep         100        0             7            19</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">5</span>      5 prep         100        0            13             9</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">6</span>      6 prep         100        0            12            10</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># ℹ 24 more variables: square_check_blocks &lt;lgl&gt;, n_locations &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   n_reps &lt;int&gt;, rows_per_block &lt;int&gt;, rows_per_rowgroup &lt;list&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   cols_per_colgroup &lt;list&gt;, cols_per_block &lt;int&gt;, rows_per_rep &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   cols_per_rep &lt;int&gt;, block_size &lt;int&gt;, n_candidates &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   checks_per_block &lt;list&gt;, plots_per_location &lt;int&gt;, total_plots &lt;dbl&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   field_plots &lt;dbl&gt;, unused_plots &lt;dbl&gt;, check_plots &lt;int&gt;, n_repeated &lt;int&gt;,</span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;">#   n_blocks &lt;dbl&gt;, error_df &lt;dbl&gt;, method &lt;chr&gt;, generator &lt;chr&gt;, …</span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Partial replication at three locations: see the first call with</span></span></span>
+<span class="r-in"><span><span class="co"># `n_locations = 3`, or `design = "prep"` alone.</span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

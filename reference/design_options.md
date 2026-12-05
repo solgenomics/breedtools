@@ -277,6 +277,7 @@ design_options(42, design = "resolvable", cols_in_field = 7, n_reps = 3)
 # Only the number of field rows is known. With three checks, the first
 # option is the layout of Piepho and Williams (2016, Fig. 2): a 9 x 6 field
 # of six 3 x 3 blocks, each check once per block (error df = 0).
+# Add `min_error_df = 1` to require positive error df for every layout.
 design_options(36, design = "augmented_row_column", n_checks = 3, rows_in_field = 9)
 #> # A tibble: 6 × 30
 #>   option design               n_entries n_checks rows_in_field cols_in_field
@@ -294,41 +295,7 @@ design_options(36, design = "augmented_row_column", n_checks = 3, rows_in_field 
 #> #   checks_per_block <list>, plots_per_location <int>, total_plots <dbl>,
 #> #   field_plots <dbl>, unused_plots <dbl>, check_plots <dbl>, n_repeated <int>,
 #> #   n_blocks <int>, error_df <dbl>, method <chr>, generator <chr>, …
-# Require positive error df for every layout:
-design_options(36, design = "augmented_row_column", n_checks = 3, rows_in_field = 9,
-               min_error_df = 1)
-#> # A tibble: 6 × 30
-#>   option design               n_entries n_checks rows_in_field cols_in_field
-#>    <int> <chr>                    <int>    <int>         <int>         <int>
-#> 1      1 augmented_row_column        36        3             9             6
-#> 2      2 augmented_row_column        36        3             9             6
-#> 3      3 augmented_row_column        36        3             9             6
-#> 4      4 augmented_row_column        36        3             9             7
-#> 5      5 augmented_row_column        36        3             9             7
-#> 6      6 augmented_row_column        36        3             9             7
-#> # ℹ 24 more variables: square_check_blocks <lgl>, n_locations <int>,
-#> #   n_reps <int>, rows_per_block <int>, rows_per_rowgroup <list>,
-#> #   cols_per_colgroup <list>, cols_per_block <int>, rows_per_rep <int>,
-#> #   cols_per_rep <int>, block_size <int>, n_candidates <int>,
-#> #   checks_per_block <list>, plots_per_location <int>, total_plots <dbl>,
-#> #   field_plots <dbl>, unused_plots <dbl>, check_plots <dbl>, n_repeated <int>,
-#> #   n_blocks <int>, error_df <dbl>, method <chr>, generator <chr>, …
-# Partial replication at three locations:
-design_options(100, design = "prep", n_locations = 3)
-#> # A tibble: 6 × 30
-#>   option design n_entries n_checks rows_in_field cols_in_field
-#>    <int> <chr>      <int>    <int>         <int>         <int>
-#> 1      1 prep         100        0            13             9
-#> 2      2 prep         100        0            10            12
-#> 3      3 prep         100        0             9            14
-#> 4      4 prep         100        0             7            19
-#> 5      5 prep         100        0            13             9
-#> 6      6 prep         100        0            12            10
-#> # ℹ 24 more variables: square_check_blocks <lgl>, n_locations <int>,
-#> #   n_reps <int>, rows_per_block <int>, rows_per_rowgroup <list>,
-#> #   cols_per_colgroup <list>, cols_per_block <int>, rows_per_rep <int>,
-#> #   cols_per_rep <int>, block_size <int>, n_candidates <int>,
-#> #   checks_per_block <list>, plots_per_location <int>, total_plots <dbl>,
-#> #   field_plots <dbl>, unused_plots <dbl>, check_plots <int>, n_repeated <int>,
-#> #   n_blocks <dbl>, error_df <dbl>, method <chr>, generator <chr>, …
+
+# Partial replication at three locations: see the first call with
+# `n_locations = 3`, or `design = "prep"` alone.
 ```
