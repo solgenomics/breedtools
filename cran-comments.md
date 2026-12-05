@@ -1,16 +1,29 @@
 ## Submission
 
-This is a new submission.
+This is a new submission (breedtools 0.3.0).
 
 ## Test environments
 
-* Local: Ubuntu Linux, R 4.6.1
-* Still to run before submitting: win-builder (R-devel and R-release, using
-  `devtools::check_win_devel()` and `devtools::check_win_release()`) and
-  macOS (`devtools::check_mac_release()`).
+* Local: Ubuntu Linux, R 4.6.1 (`R CMD check --as-cran`)
+* win-builder: R-devel and R-release (results pending)
+* macOS builder: R-release (results pending)
 
 ## R CMD check results
 
 0 errors | 0 warnings | 1 note
 
 * This is a new submission.
+
+* Possibly misspelled words in DESCRIPTION: Federer, Raghavarao, Piepho,
+  Mohring, Hartley, Hartley's, Fmax, "et al." and "latinized". These are
+  author names cited with their methods, the name of Hartley's Fmax test,
+  "et al." in a citation, and "latinized" (a standard term for latinized
+  row-column designs). They are spelled correctly.
+
+## Notes for reviewers
+
+* Functions that connect to a 'Breedbase' server (`breedbase_login()`,
+  `save_breedbase()`, `save_breedbase_images()` and the other `breedbase_*`
+  and `save_breedbase_*` functions) need a live server and an account, so
+  their examples are in `\dontrun{}`. Their tests use mocked HTTP responses
+  ('httr2') and do not access the internet.

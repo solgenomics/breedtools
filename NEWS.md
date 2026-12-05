@@ -1,4 +1,4 @@
-# breedtools (development version)
+# breedtools 0.3.0
 
 * `save_breedbase_images()` takes a photo list, like Breedbase's
   `load_images.pl`: `map = "photo_list.xlsx"` (or a CSV or data frame) with
