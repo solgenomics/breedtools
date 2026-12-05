@@ -5,8 +5,9 @@ This is a new submission (breedtools 0.3.0).
 ## Test environments
 
 * Local: Ubuntu Linux, R 4.6.1 (`R CMD check --as-cran`)
-* win-builder: R-devel and R-release (results pending)
-* macOS builder: R-release (results pending)
+* win-builder: R-release 4.6.2 (Status: 1 NOTE, the one below)
+* win-builder: R-devel (results pending)
+* macOS builder: R-release (Status: OK)
 
 ## R CMD check results
 

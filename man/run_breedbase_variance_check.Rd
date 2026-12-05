@@ -42,7 +42,11 @@ already loaded data frame.}
 \item{seed}{Random seed for the Hartley critical value simulation. The
 user's global random number generator state is not modified.}
 
-\item{export}{Logical. If \code{TRUE}, writes CSV files to \code{output_dir}.}
+\item{export}{Logical. If \code{TRUE}, writes CSV files to \code{output_dir}:
+\verb{individual_anova_<trait>.csv}, \verb{hartley_all_group_tests_<trait>.csv}
+and \verb{hartley_maximal_compatible_groups_<trait>.csv}, where \verb{<trait>} is
+the trait name without its ontology id, with spaces and signs replaced
+by \verb{_} (e.g. \code{fresh_root_yield}).}
 
 \item{output_dir}{Directory where CSV files should be written. Defaults to
 \code{NULL}, in which case nothing is written; it must be supplied when

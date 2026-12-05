@@ -56,7 +56,14 @@ test_that("run_breedbase_variance_check exports to output_dir", {
     output_dir = out_dir
   )
 
-  expect_length(list.files(out_dir, pattern = "\\.csv$"), 3)
+  expect_setequal(list.files(out_dir, pattern = "\\.csv$"),
+                  c("individual_anova_fresh_root_yield.csv", "hartley_all_group_tests_fresh_root_yield.csv",
+                    "hartley_maximal_compatible_groups_fresh_root_yield.csv"))
+})
+
+test_that("export file names are safe on every system", {
+  expect_equal(bb_file_safe(c("fresh root yield", "a|b:c/d\\e*?\"<>", "\u0443\u0440\u043e\u0436\u0430\u0439 1", "|")),
+               c("fresh_root_yield", "a_b_c_d_e", "\u0443\u0440\u043e\u0436\u0430\u0439_1", "trait"))
 })
 
 test_that("run_environment_stratification writes JSON only to output_dir", {

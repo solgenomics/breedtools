@@ -16,7 +16,11 @@
 #' @param n_sim Number of simulations for Hartley critical value.
 #' @param seed Random seed for the Hartley critical value simulation. The
 #'   user's global random number generator state is not modified.
-#' @param export Logical. If `TRUE`, writes CSV files to `output_dir`.
+#' @param export Logical. If `TRUE`, writes CSV files to `output_dir`:
+#'   `individual_anova_<trait>.csv`, `hartley_all_group_tests_<trait>.csv`
+#'   and `hartley_maximal_compatible_groups_<trait>.csv`, where `<trait>` is
+#'   the trait name without its ontology id, with spaces and signs replaced
+#'   by `_` (e.g. `fresh_root_yield`).
 #' @param output_dir Directory where CSV files should be written. Defaults to
 #'   `NULL`, in which case nothing is written; it must be supplied when
 #'   `export = TRUE`.
@@ -116,25 +120,38 @@ run_breedbase_variance_check <- function(
     if (!dir.exists(output_dir)) {
       dir.create(output_dir, recursive = TRUE)
     }
+    # The trait in the file names, without the ontology id and with only
+    # signs every system accepts ("|" and ":" are not allowed on Windows).
+    file_trait <- bb_file_safe(sub("\\|.*$", "", trait_col))
 
     utils::write.csv(
       env_anova,
-      file.path(output_dir, paste0("individual_anova_", trait_col, ".csv")),
+      file.path(output_dir, paste0("individual_anova_", file_trait, ".csv")),
       row.names = FALSE
     )
 
     utils::write.csv(
       group_tests,
-      file.path(output_dir, paste0("hartley_all_group_tests_", trait_col, ".csv")),
+      file.path(output_dir, paste0("hartley_all_group_tests_", file_trait, ".csv")),
       row.names = FALSE
     )
 
     utils::write.csv(
       maximal_compatible_groups,
-      file.path(output_dir, paste0("hartley_maximal_compatible_groups_", trait_col, ".csv")),
+      file.path(output_dir, paste0("hartley_maximal_compatible_groups_", file_trait, ".csv")),
       row.names = FALSE
     )
   }
 
   result
+}
+
+# A name usable as a file name on every system: letters (any alphabet),
+# digits, "_", "-" and "." kept; spaces and signs such as | : / \ * ? " < >
+# become "_".
+bb_file_safe <- function(x) {
+  x <- gsub("[^\\p{L}\\p{N}._-]+", "_", enc2utf8(x), perl = TRUE)
+  x <- gsub("^[_.]+|_+$", "", x)
+  x[!nzchar(x)] <- "trait"
+  x
 }
