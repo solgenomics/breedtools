@@ -40,7 +40,7 @@ file name and, when the name includes it, to its trait."></head><body>
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Save photos to Breedbase</h1>
-      <small class="dont-index">Source: <a href="https://github.com/solgenomics/breedtools/blob/v0.2.0/R/breedbase_images.R" class="external-link"><code>R/breedbase_images.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/solgenomics/breedtools/blob/main/R/breedbase_images.R" class="external-link"><code>R/breedbase_images.R</code></a></small>
       <div class="d-none name"><code>save_breedbase_images.Rd</code></div>
     </div>
 
@@ -60,7 +60,8 @@ file name and, when the name includes it, to its trait.</p>
 <span>  traits <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  tag <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  dry_run <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  confirm <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/interactive.html" class="external-link">interactive</a></span><span class="op">(</span><span class="op">)</span></span>
+<span>  confirm <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/interactive.html" class="external-link">interactive</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  map <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -107,13 +108,32 @@ but upload nothing.</p></dd>
 <dd><p>Logical. Ask before uploading (default in interactive
 sessions).</p></dd>
 
+
+<dt id="arg-map">map<a class="anchor" aria-label="anchor" href="#arg-map"></a></dt>
+<dd><p>Optional photo list: an Excel (<code>.xlsx</code>, <code>.xls</code>) or CSV file,
+or a data frame, with one row per photo and these columns (names in
+the first row; for Excel, the first sheet is read):</p><ul><li><p><code>stock_name</code> (required): the plot, plant or accession, exactly as
+named in Breedbase. Looked up among plots and plants, then
+accessions. Also accepted as <code>plot_name</code>, <code>stock</code> or
+<code>accession_name</code>.</p></li>
+<li><p><code>file_name</code> (required): the photo's file name in <code>images</code>, with or
+without its extension; case is ignored, and a folder path before the
+name is ignored. Also accepted as <code>file</code>, <code>filename</code>, <code>image</code> or
+<code>photo</code>.</p></li>
+<li><p><code>trait</code> (optional): a Breedbase trait to link the photo to; leave it
+out or empty to save the photo on the stock only.</p></li>
+</ul></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>Invisibly, a tibble with one row per photo: <code>file</code>, <code>plot_name</code>,
-<code>trait</code>, <code>status</code> (<code>"saved"</code>, <code>"already saved"</code>, <code>"no plot"</code>,
-<code>"not a photo"</code>, <code>"repeated"</code>, <code>"failed"</code>, or in a dry run
-<code>"to save"</code>) and <code>image_db_id</code>.</p>
+    <p>Invisibly, a tibble with one row per photo: <code>file</code>, <code>plot_name</code>
+(the plot or stock), <code>trait</code>, <code>status</code> (<code>"saved"</code>, <code>"already saved"</code>,
+<code>"no plot"</code> (no plot or stock of that name), <code>"not a photo"</code>,
+<code>"repeated"</code>, <code>"bad name"</code> (spaces or signs that are not allowed in
+the file name), <code>"not in list"</code> (a file of <code>images</code> that <code>map</code> does not
+name), <code>"no file"</code> (a <code>map</code> row whose file is not in <code>images</code>),
+<code>"failed"</code>, or in a dry run <code>"to save"</code>) and <code>image_db_id</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -124,6 +144,19 @@ file name starts with, so plot names with <code>_</code> (as made by
 <code><a href="save_breedbase.html">save_breedbase()</a></code>) are matched correctly. Without <code>trials</code>, the names
 are looked up in Breedbase. A data frame with columns <code>file</code> and
 <code>plot_name</code> (and optionally <code>trait</code>) gives the links directly.</p>
+<p>A photo list gives the links too, like Breedbase's <code>load_images.pl</code>: give
+the zip file (or folder) of photos in <code>images</code> and an Excel or CSV file
+in <code>map</code> with columns <code>stock_name</code> and <code>file_name</code> (and optionally
+<code>trait</code>). Each photo is saved on the stock of its row: a plot, plant or
+accession that must already be in Breedbase. A file listed twice with two
+stocks is saved on both.</p>
+<p>Photo file names may not have spaces, quotes (single, double or
+backtick), round, square or curly brackets, a backslash, or any of
+<code>, ; ! &lt; &gt; | &amp; $ * ? # % / : ^ + =</code>. Breedbase passes the name to its
+image tools, database and image links, where these break the upload.
+Letters of any alphabet (accented, Cyrillic, Chinese, Japanese...),
+numbers, <code>_</code>, <code>-</code> and <code>.</code> are fine. Photos with other
+names are not sent; each is listed with a suggested new name.</p>
 <p>Photos already in Breedbase for the same plot and file name are not sent
 again, so an upload that was cut off can be run again and continues
 where it stopped. A photo whose record exists but whose file did not
@@ -157,6 +190,10 @@ check that every file arrived.</p>
 <span class="r-in"><span>                      tag <span class="op">=</span> <span class="st">"AYT_2026"</span>, dry_run <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">save_breedbase_images</span><span class="op">(</span><span class="st">"FieldBook_export.zip"</span>, <span class="va">con</span>, trials <span class="op">=</span> <span class="st">"AYT_2026_Ibadan"</span>,</span></span>
 <span class="r-in"><span>                      tag <span class="op">=</span> <span class="st">"AYT_2026"</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># A photo list (columns stock_name, file_name) and a zip of the photos:</span></span></span>
+<span class="r-in"><span><span class="fu">save_breedbase_images</span><span class="op">(</span><span class="st">"photos.zip"</span>, <span class="va">con</span>, map <span class="op">=</span> <span class="st">"photo_list.xlsx"</span>, dry_run <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu">save_breedbase_images</span><span class="op">(</span><span class="st">"photos.zip"</span>, <span class="va">con</span>, map <span class="op">=</span> <span class="st">"photo_list.xlsx"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
