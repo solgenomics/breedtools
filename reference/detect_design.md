@@ -33,5 +33,5 @@ design$design
 design$formula
 #> phenotype ~ environment + environment:block_number + accession_name + 
 #>     environment:accession_name
-#> <environment: 0x5b7f2bd97278>
+#> <environment: 0x62a2048e2268>
 ```
