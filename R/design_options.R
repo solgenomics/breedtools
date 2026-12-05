@@ -160,12 +160,11 @@
 #' # Only the number of field rows is known. With three checks, the first
 #' # option is the layout of Piepho and Williams (2016, Fig. 2): a 9 x 6 field
 #' # of six 3 x 3 blocks, each check once per block (error df = 0).
+#' # Add `min_error_df = 1` to require positive error df for every layout.
 #' design_options(36, design = "augmented_row_column", n_checks = 3, rows_in_field = 9)
-#' # Require positive error df for every layout:
-#' design_options(36, design = "augmented_row_column", n_checks = 3, rows_in_field = 9,
-#'                min_error_df = 1)
-#' # Partial replication at three locations:
-#' design_options(100, design = "prep", n_locations = 3)
+#'
+#' # Partial replication at three locations: see the first call with
+#' # `n_locations = 3`, or `design = "prep"` alone.
 #' @export
 design_options <- function(n_entries, design = c("augmented_row_column", "prep", "resolvable"),
                            n_checks = NULL, rows_in_field = NULL, cols_in_field = NULL,
