@@ -69,7 +69,11 @@ run_breedbase_variance_check(
 
 - export:
 
-  Logical. If `TRUE`, writes CSV files to `output_dir`.
+  Logical. If `TRUE`, writes CSV files to `output_dir`:
+  `individual_anova_<trait>.csv`, `hartley_all_group_tests_<trait>.csv`
+  and `hartley_maximal_compatible_groups_<trait>.csv`, where `<trait>`
+  is the trait name without its ontology id, with spaces and signs
+  replaced by `_` (e.g. `fresh_root_yield`).
 
 - output_dir:
 
@@ -122,8 +126,8 @@ result <- run_breedbase_variance_check(
   output_dir = out_dir
 )
 list.files(out_dir)
-#> [1] "hartley_all_group_tests_fresh root yield|CO_334:0000013.csv"          
-#> [2] "hartley_maximal_compatible_groups_fresh root yield|CO_334:0000013.csv"
-#> [3] "individual_anova_fresh root yield|CO_334:0000013.csv"                 
+#> [1] "hartley_all_group_tests_fresh_root_yield.csv"          
+#> [2] "hartley_maximal_compatible_groups_fresh_root_yield.csv"
+#> [3] "individual_anova_fresh_root_yield.csv"                 
 unlink(out_dir, recursive = TRUE)
 ```

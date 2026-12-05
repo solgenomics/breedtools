@@ -2,6 +2,12 @@
 
 ## breedtools 0.3.0
 
+- `run_breedbase_variance_check(export = TRUE)` names its CSV files with
+  the trait name only, made safe for file names
+  (`individual_anova_fresh_root_yield.csv`). Before, the full Breedbase
+  trait name was used, whose `|` and `:` are not allowed in Windows file
+  names, so the export failed on Windows.
+
 - [`save_breedbase_images()`](https://solgenomics.github.io/breedtools/reference/save_breedbase_images.md)
   takes a photo list, like Breedbase’s `load_images.pl`:
   `map = "photo_list.xlsx"` (or a CSV or data frame) with columns
