@@ -7,6 +7,12 @@
   and must exist in Breedbase. Files missing from the zip, files not on the
   list and unknown stocks are reported before anything is sent.
 
+* `save_breedbase_images()` checks photo file names: names with spaces or
+  the signs `" ' , ; ! ( ) [ ] { } < > | & $ * ? # % \ / : ^ + =` (which
+  Breedbase's image tools, database and links do not handle) are not sent,
+  and each is listed with a suggested new name. Letters of any alphabet
+  (Cyrillic, Chinese, Japanese, accented...) are allowed.
+
 # breedtools 0.2.0
 
 * `save_breedbase_phenotypes()` (and the functions built on it) now writes

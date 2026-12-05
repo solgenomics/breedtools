@@ -62,7 +62,8 @@ out or empty to save the photo on the stock only.
 Invisibly, a tibble with one row per photo: \code{file}, \code{plot_name}
 (the plot or stock), \code{trait}, \code{status} (\code{"saved"}, \code{"already saved"},
 \code{"no plot"} (no plot or stock of that name), \code{"not a photo"},
-\code{"repeated"}, \code{"not in list"} (a file of \code{images} that \code{map} does not
+\code{"repeated"}, \code{"bad name"} (spaces or signs that are not allowed in
+the file name), \code{"not in list"} (a file of \code{images} that \code{map} does not
 name), \code{"no file"} (a \code{map} row whose file is not in \code{images}),
 \code{"failed"}, or in a dry run \code{"to save"}) and \code{image_db_id}.
 }
@@ -87,6 +88,14 @@ in \code{map} with columns \code{stock_name} and \code{file_name} (and optionall
 \code{trait}). Each photo is saved on the stock of its row: a plot, plant or
 accession that must already be in Breedbase. A file listed twice with two
 stocks is saved on both.
+
+Photo file names may not have spaces, quotes (single, double or
+backtick), round, square or curly brackets, a backslash, or any of
+\verb{, ; ! < > | & $ * ? # \% / : ^ + =}. Breedbase passes the name to its
+image tools, database and image links, where these break the upload.
+Letters of any alphabet (accented, Cyrillic, Chinese, Japanese...),
+numbers, \verb{_}, \code{-} and \code{.} are fine. Photos with other
+names are not sent; each is listed with a suggested new name.
 
 Photos already in Breedbase for the same plot and file name are not sent
 again, so an upload that was cut off can be run again and continues

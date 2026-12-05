@@ -255,6 +255,18 @@ save_breedbase_images("photos.zip", con, map = "photo_list.xlsx")
 The dry run lists the stock names not found, the files of the list missing
 from the zip, and the photos of the zip that are not on the list.
 
+Photo file names may not have spaces or the signs
+`" ' , ; ! ( ) [ ] { } < > | & $ * ? # % \ / : ^ + =` (and backticks),
+which break the upload in Breedbase. Letters of any alphabet are fine:
+accented, Cyrillic, Chinese, Japanese and so on. Photos with other names are
+not sent; the dry run lists each one with a name to use instead:
+
+```
+  [FIX]  2 photo names have spaces or signs that are not allowed (" ' ` , ; ! ( ) [ ] { } < > | & $ * ? # % \ / : ^ + =). Rename these files, for example:
+           'IMG 0002.jpg' -> IMG_0002.jpg   (space)
+           'Фото (3).jpg' -> Фото_3.jpg   (space '(' ')')
+```
+
 ## Genotyping data (VCF or DArTseq)
 
 One call creates the genotyping project and protocol and loads the

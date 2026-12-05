@@ -20,6 +20,14 @@
 #' accession that must already be in Breedbase. A file listed twice with two
 #' stocks is saved on both.
 #'
+#' Photo file names may not have spaces, quotes (single, double or
+#' backtick), round, square or curly brackets, a backslash, or any of
+#' `, ; ! < > | & $ * ? # % / : ^ + =`. Breedbase passes the name to its
+#' image tools, database and image links, where these break the upload.
+#' Letters of any alphabet (accented, Cyrillic, Chinese, Japanese...),
+#' numbers, `_`, `-` and `.` are fine. Photos with other
+#' names are not sent; each is listed with a suggested new name.
+#'
 #' Photos already in Breedbase for the same plot and file name are not sent
 #' again, so an upload that was cut off can be run again and continues
 #' where it stopped. A photo whose record exists but whose file did not
@@ -69,7 +77,8 @@
 #' @return Invisibly, a tibble with one row per photo: `file`, `plot_name`
 #'   (the plot or stock), `trait`, `status` (`"saved"`, `"already saved"`,
 #'   `"no plot"` (no plot or stock of that name), `"not a photo"`,
-#'   `"repeated"`, `"not in list"` (a file of `images` that `map` does not
+#'   `"repeated"`, `"bad name"` (spaces or signs that are not allowed in
+#'   the file name), `"not in list"` (a file of `images` that `map` does not
 #'   name), `"no file"` (a `map` row whose file is not in `images`),
 #'   `"failed"`, or in a dry run `"to save"`) and `image_db_id`.
 #'
@@ -112,6 +121,9 @@ save_breedbase_images <- function(images, con = NULL, trials = NULL, traits = TR
     photos$plot_name[parse] <- parsed$plot_name
     photos$trait[parse & is.na(photos$trait)] <- parsed$trait[is.na(photos$trait[parse])]
     photos$status[listed] <- ifelse(ok_type[listed], "to save", "not a photo")
+    bad_name <- photos$status %in% "to save" & !bb_image_name_ok(photos$file)
+    photos$status[bad_name] <- "bad name"
+    bb_image_report_bad_names(photos$file[bad_name])
     return(invisible(tibble::as_tibble(photos[, c("file", "plot_name", "trait", "status")])))
   }
   if (!inherits(con, "breedbase_connection")) stop("`con` must come from breedbase_login().", call. = FALSE)
@@ -123,6 +135,10 @@ save_breedbase_images <- function(images, con = NULL, trials = NULL, traits = TR
     bt_say("  [NOTE] ", sum(bad_type), " files are not JPEG, PNG or GIF photos and are skipped, e.g. ",
            basename(photos$file[bad_type][1]), "\n", sep = "")
   }
+  # Names Breedbase cannot store safely (spaces, quotes, accents...).
+  bad_name <- is.na(photos$status) & !bb_image_name_ok(photos$file)
+  photos$status[bad_name] <- "bad name"
+  bb_image_report_bad_names(photos$file[bad_name])
 
   # Plots: the names of the trials, or a search of the possible names.
   units <- bb_image_units(con, trials, photos$stem[!given & is.na(photos$status)],
@@ -199,23 +215,29 @@ save_breedbase_images <- function(images, con = NULL, trials = NULL, traits = TR
     out <- tibble::as_tibble(p[, c("file", "plot_name", "trait", "status", "image_db_id")])
     invisible(out)
   }
+  # What is to fix before every photo can be saved (all marked [FIX] above).
+  n_of <- function(k, one, many) paste(k, if (k > 1) many else one)
+  to_fix <- c(
+    if (any(bad_name)) paste0(n_of(sum(bad_name), "photo name has", "photo names have"),
+                              " spaces or characters that are not allowed: rename the files",
+                              if (!is.null(map)) " (in `images` and in the photo list)"),
+    if (any(no_plot)) paste0(n_of(sum(no_plot), "photo has", "photos have"), " no ",
+                             if (any(given)) "stock: check the stock names (they must be in Breedbase)" else
+                               "plot: rename the files, give `trials`, or give a table of file and plot_name"),
+    if (any(photos$status %in% "no file")) paste0(n_of(sum(photos$status %in% "no file"), "file", "files"),
+                                                  " of the photo list not in `images`")
+  )
   if (!n_send) {
-    bt_say("Nothing to send: Breedbase already has these photos.\n")
+    bt_say("Nothing to send: Breedbase already has ", if (length(to_fix)) "the other" else "these", " photos",
+           if (length(to_fix)) paste0(". Still to fix: ", paste(to_fix, collapse = "; "), " (marked [FIX] above)"),
+           ".\n", sep = "")
     return(finish(photos))
   }
   if (isTRUE(dry_run)) {
     photos$status[new | resend] <- "to save"
-    no_file <- photos$status %in% "no file"
-    if (any(no_file) && !any(no_plot)) {
-      bt_say("NOT READY: ", sum(no_file), " file", if (sum(no_file) > 1) "s" else "",
-             " of the photo list ", if (sum(no_file) > 1) "are" else "is", " not in `images` (marked [FIX] above). ",
-             "The other ", plan, " can be saved. Nothing was sent.\n", sep = "")
-    } else if (any(no_plot)) {
-      bt_say("NOT READY: ", sum(no_plot), " photo", if (sum(no_plot) > 1) "s have" else " has",
-             " no plot (marked [FIX] above): ",
-             if (any(given)) "check the stock names (they must be in Breedbase)" else
-               "rename the files, give `trials`, or give a table of file and plot_name",
-             ". The other ", plan, " can be saved. Nothing was sent.\n", sep = "")
+    if (length(to_fix)) {
+      bt_say("NOT READY: ", paste(to_fix, collapse = "; "), " (marked [FIX] above). The other ", plan,
+             " can be saved. Nothing was sent.\n", sep = "")
     } else {
       bt_say("READY: every photo has its plot. Dry run: ready to save ", plan, ". Nothing was sent.\n", sep = "")
     }
@@ -375,6 +397,62 @@ bb_image_read_map <- function(map) {
                              strip.white = TRUE, na.strings = c("", "NA")))
   }
   stop("The photo list must be an .xlsx, .xls or .csv file.", call. = FALSE)
+}
+
+# Photo names Breedbase can store: Breedbase passes the file name to shell
+# commands (identify, mogrify), to SQL and to image URLs, so spaces and
+# these signs can break the upload:  " ' ` , ; ! ( ) [ ] { } < > | & $ * ? # % \ / : ^ + =
+# Letters of any alphabet (accents, Cyrillic, Chinese, Japanese...), digits,
+# "_", "-" and "." are fine.
+bb_image_bad_pattern <- "[\\s\\p{Z}\\p{Cc}\"'`,;!()\\[\\]{}<>|&$*?#%\\\\/:^+=]"
+bb_image_bad_signs <- "\" ' ` , ; ! ( ) [ ] { } < > | & $ * ? # % \\ / : ^ + ="
+
+bb_image_name_ok <- function(file) {
+  b <- enc2utf8(basename(file))
+  ok <- validUTF8(b)
+  ok[ok] <- nzchar(b[ok]) & !grepl(bb_image_bad_pattern, b[ok], perl = TRUE)
+  ok
+}
+
+# A safe name: each run of spaces and signs made "_" (letters kept).
+bb_image_safe_name <- function(file) {
+  b <- enc2utf8(basename(file))
+  b[!validUTF8(b)] <- iconv(b[!validUTF8(b)], "UTF-8", "UTF-8", sub = "_")
+  ext <- ifelse(grepl("\\.[^.]+$", b), sub("^.*(\\.[^.]+)$", "\\1", b), "")
+  stem <- substr(b, 1, nchar(b) - nchar(ext))
+  stem <- gsub(paste0(bb_image_bad_pattern, "+"), "_", stem, perl = TRUE)
+  stem <- gsub("^_+|_+$", "", stem)
+  stem[!nzchar(stem)] <- "photo"
+  paste0(stem, gsub(bb_image_bad_pattern, "", ext, perl = TRUE))
+}
+
+# What is wrong in a name, for the message: "space", "'(' ')'"...
+bb_image_bad_chars <- function(file) {
+  vapply(enc2utf8(basename(file)), function(b) {
+    if (!validUTF8(b)) return("unreadable characters: zip saved without UTF-8 names; rename, or zip again with 7-Zip")
+    ch <- unique(regmatches(b, gregexpr(bb_image_bad_pattern, b, perl = TRUE))[[1]])
+    if (!length(ch)) return("")
+    lab <- ifelse(ch == " ", "space", ifelse(grepl("^[\\s\\p{Z}]$", ch, perl = TRUE), "other space",
+                  ifelse(grepl("^\\p{Cc}$", ch, perl = TRUE), "control character", paste0("'", ch, "'"))))
+    paste(unique(lab), collapse = " ")
+  }, character(1), USE.NAMES = FALSE)
+}
+
+bb_image_report_bad_names <- function(files) {
+  if (!length(files)) return(invisible())
+  n <- length(files)
+  bt_say("  [FIX]  ", n, " photo name", if (n > 1) "s have" else " has",
+         " spaces or signs that are not allowed (", bb_image_bad_signs, "). ",
+         "Rename ", if (n > 1) "these files" else "this file", ", for example:\n", sep = "")
+  shown <- utils::head(seq_len(n), 15)
+  old <- basename(files[shown])
+  w <- max(nchar(old, type = "width")) + 2
+  for (i in shown) {
+    bt_say("           ", formatC(paste0("'", old[i], "'"), width = -w), " -> ", bb_image_safe_name(files[i]),
+           "   (", bb_image_bad_chars(files[i]), ")\n", sep = "")
+  }
+  if (n > length(shown)) bt_say("           ... and ", n - length(shown), " more\n", sep = "")
+  invisible()
 }
 
 bb_image_mime <- function(file) {

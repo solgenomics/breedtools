@@ -200,3 +200,41 @@ test_that("photos: a photo list (stock_name, file_name) links the files of a zip
   capture_msgs(off <- save_breedbase_images(zip_file, map = xlsx, dry_run = TRUE))
   expect_equal(off$plot_name[basename(off$file) == "IMG_0002.JPG"], "TMEB419")
 })
+
+test_that("photos: names with spaces or other signs are not sent, with a new name to use", {
+  skip_if_not_installed("httr2")
+  # Letters of any alphabet are fine; spaces and signs are not.
+  ok <- c("IMG_0001.jpg", "a-b.c.png", "ra\u00edz.jpg", "\u0424\u043e\u0442\u043e_1.jpg", "\u6839_\u5199\u771f.jpg")
+  bad <- c("IMG 0002.jpg", "x(1).jpg", "o'k.jpg", "a,b;c!.jpg", "p[1]{2}.jpg", "q\"r.jpg", "a\u00a0b.jpg", "p#1%.jpg")
+  expect_true(all(bb_image_name_ok(ok)))
+  expect_false(any(bb_image_name_ok(bad)))
+  expect_false(bb_image_name_ok("\xd4\xee\xf2\xee.jpg"))               # not UTF-8 (old Windows zip)
+  expect_equal(bb_image_safe_name(c("IMG 0001.jpg", "x (1).jpg", "o'k.JPG", "\u0424\u043e\u0442\u043e (2).jpg")),
+               c("IMG_0001.jpg", "x_1.jpg", "o_k.JPG", "\u0424\u043e\u0442\u043e_2.jpg"))
+  expect_equal(bb_image_bad_chars("IMG (1).jpg"), "space '(' ')'")
+  expect_equal(bb_image_bad_chars("a,b;c!.jpg"), "',' ';' '!'")
+
+  old <- options(breedtools.retry_pause = 0)
+  on.exit(options(old), add = TRUE)
+  dir <- tempfile("bad_")
+  dir.create(dir)
+  for (n in c("IMG_0001.jpg", "IMG 0002.jpg", "IMG (3).jpg")) writeBin(as.raw(1:50), file.path(dir, n))
+  map <- data.frame(stock_name = c("T1_G1_1_1", "T1_G1_1_12", "T1_G2_1_1"),
+                    file_name = c("IMG_0001.jpg", "IMG 0002.jpg", "IMG (3).jpg"))
+  fake <- fake_image_server()
+  con <- structure(list(url = "https://bb.example.org", token = "TOKEN123"), class = "breedbase_connection")
+  httr2::with_mocked_responses(fake$mock, {
+    out <- paste(capture_msgs(dry <- save_breedbase_images(dir, con, map = map, dry_run = TRUE)), collapse = "\n")
+    expect_match(out, "2 photo names have spaces or characters that are not allowed", fixed = TRUE)
+    expect_match(out, "'IMG 0002.jpg' -> IMG_0002.jpg   (space)", fixed = TRUE)
+    expect_match(out, "-> IMG_3.jpg   (space '(' ')')", fixed = TRUE)
+    expect_match(out, "NOT READY: 2 photo names have", fixed = TRUE)
+    expect_equal(dry$status[match(c("IMG_0001.jpg", "IMG 0002.jpg", "IMG (3).jpg"), basename(dry$file))],
+                 c("to save", "bad name", "bad name"))
+    capture_msgs(res <- save_breedbase_images(dir, con, map = map, confirm = FALSE))
+    expect_equal(sum(res$status == "saved"), 1)
+    expect_length(fake$state$images, 1)
+  })
+  capture_msgs(off <- save_breedbase_images(dir, map = map, dry_run = TRUE))
+  expect_equal(sum(off$status == "bad name"), 2)
+})
