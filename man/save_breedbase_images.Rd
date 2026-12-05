@@ -11,7 +11,8 @@ save_breedbase_images(
   traits = TRUE,
   tag = NULL,
   dry_run = FALSE,
-  confirm = interactive()
+  confirm = interactive(),
+  map = NULL
 )
 }
 \arguments{
@@ -40,12 +41,30 @@ but upload nothing.}
 
 \item{confirm}{Logical. Ask before uploading (default in interactive
 sessions).}
+
+\item{map}{Optional photo list: an Excel (\code{.xlsx}, \code{.xls}) or CSV file,
+or a data frame, with one row per photo and these columns (names in
+the first row; for Excel, the first sheet is read):
+\itemize{
+\item \code{stock_name} (required): the plot, plant or accession, exactly as
+named in Breedbase. Looked up among plots and plants, then
+accessions. Also accepted as \code{plot_name}, \code{stock} or
+\code{accession_name}.
+\item \code{file_name} (required): the photo's file name in \code{images}, with or
+without its extension; case is ignored, and a folder path before the
+name is ignored. Also accepted as \code{file}, \code{filename}, \code{image} or
+\code{photo}.
+\item \code{trait} (optional): a Breedbase trait to link the photo to; leave it
+out or empty to save the photo on the stock only.
+}}
 }
 \value{
-Invisibly, a tibble with one row per photo: \code{file}, \code{plot_name},
-\code{trait}, \code{status} (\code{"saved"}, \code{"already saved"}, \code{"no plot"},
-\code{"not a photo"}, \code{"repeated"}, \code{"failed"}, or in a dry run
-\code{"to save"}) and \code{image_db_id}.
+Invisibly, a tibble with one row per photo: \code{file}, \code{plot_name}
+(the plot or stock), \code{trait}, \code{status} (\code{"saved"}, \code{"already saved"},
+\code{"no plot"} (no plot or stock of that name), \code{"not a photo"},
+\code{"repeated"}, \code{"not in list"} (a file of \code{images} that \code{map} does not
+name), \code{"no file"} (a \code{map} row whose file is not in \code{images}),
+\code{"failed"}, or in a dry run \code{"to save"}) and \code{image_db_id}.
 }
 \description{
 Uploads photos (for example those taken with Field Book) to the plots or
@@ -61,6 +80,13 @@ file name starts with, so plot names with \verb{_} (as made by
 \code{\link[=save_breedbase]{save_breedbase()}}) are matched correctly. Without \code{trials}, the names
 are looked up in Breedbase. A data frame with columns \code{file} and
 \code{plot_name} (and optionally \code{trait}) gives the links directly.
+
+A photo list gives the links too, like Breedbase's \code{load_images.pl}: give
+the zip file (or folder) of photos in \code{images} and an Excel or CSV file
+in \code{map} with columns \code{stock_name} and \code{file_name} (and optionally
+\code{trait}). Each photo is saved on the stock of its row: a plot, plant or
+accession that must already be in Breedbase. A file listed twice with two
+stocks is saved on both.
 
 Photos already in Breedbase for the same plot and file name are not sent
 again, so an upload that was cut off can be run again and continues
@@ -91,6 +117,10 @@ save_breedbase_images("FieldBook_export.zip", con, trials = "AYT_2026_Ibadan",
                       tag = "AYT_2026", dry_run = TRUE)
 save_breedbase_images("FieldBook_export.zip", con, trials = "AYT_2026_Ibadan",
                       tag = "AYT_2026")
+
+# A photo list (columns stock_name, file_name) and a zip of the photos:
+save_breedbase_images("photos.zip", con, map = "photo_list.xlsx", dry_run = TRUE)
+save_breedbase_images("photos.zip", con, map = "photo_list.xlsx")
 }
 
 }

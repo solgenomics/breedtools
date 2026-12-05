@@ -13,6 +13,13 @@
 #' are looked up in Breedbase. A data frame with columns `file` and
 #' `plot_name` (and optionally `trait`) gives the links directly.
 #'
+#' A photo list gives the links too, like Breedbase's `load_images.pl`: give
+#' the zip file (or folder) of photos in `images` and an Excel or CSV file
+#' in `map` with columns `stock_name` and `file_name` (and optionally
+#' `trait`). Each photo is saved on the stock of its row: a plot, plant or
+#' accession that must already be in Breedbase. A file listed twice with two
+#' stocks is saved on both.
+#'
 #' Photos already in Breedbase for the same plot and file name are not sent
 #' again, so an upload that was cut off can be run again and continues
 #' where it stopped. A photo whose record exists but whose file did not
@@ -45,11 +52,26 @@
 #'   but upload nothing.
 #' @param confirm Logical. Ask before uploading (default in interactive
 #'   sessions).
+#' @param map Optional photo list: an Excel (`.xlsx`, `.xls`) or CSV file,
+#'   or a data frame, with one row per photo and these columns (names in
+#'   the first row; for Excel, the first sheet is read):
+#'   * `stock_name` (required): the plot, plant or accession, exactly as
+#'     named in Breedbase. Looked up among plots and plants, then
+#'     accessions. Also accepted as `plot_name`, `stock` or
+#'     `accession_name`.
+#'   * `file_name` (required): the photo's file name in `images`, with or
+#'     without its extension; case is ignored, and a folder path before the
+#'     name is ignored. Also accepted as `file`, `filename`, `image` or
+#'     `photo`.
+#'   * `trait` (optional): a Breedbase trait to link the photo to; leave it
+#'     out or empty to save the photo on the stock only.
 #'
-#' @return Invisibly, a tibble with one row per photo: `file`, `plot_name`,
-#'   `trait`, `status` (`"saved"`, `"already saved"`, `"no plot"`,
-#'   `"not a photo"`, `"repeated"`, `"failed"`, or in a dry run
-#'   `"to save"`) and `image_db_id`.
+#' @return Invisibly, a tibble with one row per photo: `file`, `plot_name`
+#'   (the plot or stock), `trait`, `status` (`"saved"`, `"already saved"`,
+#'   `"no plot"` (no plot or stock of that name), `"not a photo"`,
+#'   `"repeated"`, `"not in list"` (a file of `images` that `map` does not
+#'   name), `"no file"` (a `map` row whose file is not in `images`),
+#'   `"failed"`, or in a dry run `"to save"`) and `image_db_id`.
 #'
 #' @examples
 #' # Read plots and traits from Field Book photo names (no server needed):
@@ -65,36 +87,46 @@
 #'                       tag = "AYT_2026", dry_run = TRUE)
 #' save_breedbase_images("FieldBook_export.zip", con, trials = "AYT_2026_Ibadan",
 #'                       tag = "AYT_2026")
+#'
+#' # A photo list (columns stock_name, file_name) and a zip of the photos:
+#' save_breedbase_images("photos.zip", con, map = "photo_list.xlsx", dry_run = TRUE)
+#' save_breedbase_images("photos.zip", con, map = "photo_list.xlsx")
 #' }
 #'
 #' @export
 save_breedbase_images <- function(images, con = NULL, trials = NULL, traits = TRUE, tag = NULL,
-                                  dry_run = FALSE, confirm = interactive()) {
+                                  dry_run = FALSE, confirm = interactive(), map = NULL) {
   photos <- bb_image_files(images)
   if (!nrow(photos)) stop("No files found in `images`.", call. = FALSE)
+  photos$status <- NA_character_
+  if (!is.null(map)) photos <- bb_image_apply_map(photos, map)
   ok_type <- !is.na(bb_image_mime(photos$file))
   given <- !is.na(photos$plot_name)
+  listed <- is.na(photos$status)
 
   if (is.null(con)) {
     if (!isTRUE(dry_run)) stop("`con` is needed to save; use breedbase_login() first, or `dry_run = TRUE`.", call. = FALSE)
     message("Dry run without a connection: plots and traits read from the file names.")
-    parsed <- bb_image_parse_names(photos$stem[!given])
-    photos$plot_name[!given] <- parsed$plot_name
-    photos$trait[!given & is.na(photos$trait)] <- parsed$trait[is.na(photos$trait[!given])]
-    photos$status <- ifelse(ok_type, "to save", "not a photo")
+    parse <- !given & listed
+    parsed <- bb_image_parse_names(photos$stem[parse])
+    photos$plot_name[parse] <- parsed$plot_name
+    photos$trait[parse & is.na(photos$trait)] <- parsed$trait[is.na(photos$trait[parse])]
+    photos$status[listed] <- ifelse(ok_type[listed], "to save", "not a photo")
     return(invisible(tibble::as_tibble(photos[, c("file", "plot_name", "trait", "status")])))
   }
   if (!inherits(con, "breedbase_connection")) stop("`con` must come from breedbase_login().", call. = FALSE)
 
   bt_say("Checking ", nrow(photos), " files before saving photos to ", con$url, "\n", sep = "")
-  photos$status <- ifelse(ok_type, NA_character_, "not a photo")
-  if (any(!ok_type)) {
-    bt_say("  [NOTE] ", sum(!ok_type), " files are not JPEG, PNG or GIF photos and are skipped, e.g. ",
-           basename(photos$file[!ok_type][1]), "\n", sep = "")
+  bad_type <- listed & !ok_type
+  photos$status[bad_type] <- "not a photo"
+  if (any(bad_type)) {
+    bt_say("  [NOTE] ", sum(bad_type), " files are not JPEG, PNG or GIF photos and are skipped, e.g. ",
+           basename(photos$file[bad_type][1]), "\n", sep = "")
   }
 
   # Plots: the names of the trials, or a search of the possible names.
-  units <- bb_image_units(con, trials, photos$stem[!given & ok_type], photos$plot_name[given])
+  units <- bb_image_units(con, trials, photos$stem[!given & is.na(photos$status)],
+                          photos$plot_name[given & is.na(photos$status)])
   todo <- is.na(photos$status) & !given
   if (any(todo)) {
     m <- bb_image_match(photos$stem[todo], names(units))
@@ -108,12 +140,14 @@ save_breedbase_images <- function(images, con = NULL, trials = NULL, traits = TR
     # Every photo without a plot, with the name read from the file and,
     # when the trials are given, the closest plot names.
     guess <- ifelse(is.na(photos$plot_name), bb_image_parse_names(photos$stem)$plot_name, photos$plot_name)
-    bt_say("  [FIX]  ", sum(no_plot), " photo", if (sum(no_plot) > 1) "s match" else " matches", " no plot",
+    bt_say("  [FIX]  ", sum(no_plot), " photo", if (sum(no_plot) > 1) "s match" else " matches",
+           if (all(given[no_plot])) " no stock" else " no plot",
            if (!is.null(trials)) " of these trials", ":\n", sep = "")
     shown <- utils::head(which(no_plot), 15)
     for (i in shown) {
       hint <- if (length(units)) bb_suggest(guess[i], names(units), otherwise = "") else ""
-      bt_say("           ", basename(photos$file[i]), "  (plot '", guess[i], "' not found",
+      bt_say("           ", basename(photos$file[i]), "  (", if (given[i]) "stock" else "plot", " '", guess[i],
+             "' not found",
              if (nzchar(hint)) paste0("; ", hint), ")\n", sep = "")
     }
     if (sum(no_plot) > length(shown)) bt_say("           ... and ", sum(no_plot) - length(shown), " more\n", sep = "")
@@ -171,10 +205,17 @@ save_breedbase_images <- function(images, con = NULL, trials = NULL, traits = TR
   }
   if (isTRUE(dry_run)) {
     photos$status[new | resend] <- "to save"
-    if (any(no_plot)) {
+    no_file <- photos$status %in% "no file"
+    if (any(no_file) && !any(no_plot)) {
+      bt_say("NOT READY: ", sum(no_file), " file", if (sum(no_file) > 1) "s" else "",
+             " of the photo list ", if (sum(no_file) > 1) "are" else "is", " not in `images` (marked [FIX] above). ",
+             "The other ", plan, " can be saved. Nothing was sent.\n", sep = "")
+    } else if (any(no_plot)) {
       bt_say("NOT READY: ", sum(no_plot), " photo", if (sum(no_plot) > 1) "s have" else " has",
-             " no plot (marked [FIX] above): rename the files, give `trials`, or give a table of file and ",
-             "plot_name. The other ", plan, " can be saved. Nothing was sent.\n", sep = "")
+             " no plot (marked [FIX] above): ",
+             if (any(given)) "check the stock names (they must be in Breedbase)" else
+               "rename the files, give `trials`, or give a table of file and plot_name",
+             ". The other ", plan, " can be saved. Nothing was sent.\n", sep = "")
     } else {
       bt_say("READY: every photo has its plot. Dry run: ready to save ", plan, ". Nothing was sent.\n", sep = "")
     }
@@ -253,6 +294,87 @@ bb_image_files <- function(images) {
   trait[!is.na(trait) & !nzchar(trait)] <- NA_character_
   data.frame(file = files, stem = sub("\\.[^.]*$", "", basename(files)), plot_name = plot, trait = trait,
              stringsAsFactors = FALSE)
+}
+
+# Links from a photo list (Excel, CSV or data frame with stock_name and
+# file_name, optionally trait), as in Breedbase's load_images.pl. Files of
+# `photos` matched by name (then without case, then without extension); a
+# file named in several rows gives one row per stock. Files not in the list
+# get status "not in list"; rows whose file is missing get "no file".
+bb_image_apply_map <- function(photos, map) {
+  tab <- bb_image_read_map(map)
+  pick <- function(choices, what, required = TRUE) {
+    k <- match(choices, tolower(gsub("[ .]", "_", trimws(names(tab)))))
+    k <- k[!is.na(k)]
+    if (length(k)) return(trimws(as.character(tab[[k[1]]])))
+    if (required) {
+      stop("The photo list needs a column ", what, " (it has: ", paste(names(tab), collapse = ", "), ").",
+           call. = FALSE)
+    }
+    rep(NA_character_, nrow(tab))
+  }
+  stock <- pick(c("stock_name", "stock", "plot_name", "observationunitname", "accession_name", "name"),
+                "`stock_name`")
+  fname <- basename(gsub("\\\\", "/", pick(c("file_name", "filename", "file", "image", "photo"), "`file_name`")))
+  trait <- pick(c("trait", "trait_name"), "", required = FALSE)
+  keep <- !is.na(stock) & nzchar(stock) & !is.na(fname) & nzchar(fname)
+  if (any(!keep)) bt_say("  [NOTE] ", sum(!keep), " rows of the photo list have no stock or file name and are skipped\n",
+                         sep = "")
+  stock <- stock[keep]
+  fname <- fname[keep]
+  trait <- trait[keep]
+  if (!length(stock)) stop("The photo list has no rows with a stock and a file name.", call. = FALSE)
+
+  base <- basename(photos$file)
+  hit <- match(fname, base)
+  try2 <- is.na(hit)
+  hit[try2] <- match(tolower(fname[try2]), tolower(base))
+  try3 <- is.na(hit)
+  hit[try3] <- match(tolower(fname[try3]), tolower(photos$stem))
+  try4 <- is.na(hit)
+  hit[try4] <- match(tolower(sub("\\.[^.]*$", "", fname[try4])), tolower(photos$stem))
+
+  found <- !is.na(hit)
+  out <- photos[hit[found], , drop = FALSE]
+  out$plot_name <- stock[found]
+  out$trait <- ifelse(is.na(trait[found]) | !nzchar(trait[found]), out$trait, trait[found])
+  if (any(!found)) {
+    bt_say("  [FIX]  ", sum(!found), " file", if (sum(!found) > 1) "s" else "", " of the photo list ",
+           if (sum(!found) > 1) "are" else "is", " not in `images`: ",
+           paste0("'", utils::head(fname[!found], 5), "'", collapse = ", "),
+           if (sum(!found) > 5) paste0(" and ", sum(!found) - 5, " more"), "\n", sep = "")
+    out <- rbind(out, data.frame(file = fname[!found], stem = sub("\\.[^.]*$", "", fname[!found]),
+                                 plot_name = stock[!found], trait = trait[!found], status = "no file",
+                                 stringsAsFactors = FALSE))
+  }
+  unlisted <- setdiff(seq_len(nrow(photos)), hit)
+  if (length(unlisted)) {
+    bt_say("  [NOTE] ", length(unlisted), " file", if (length(unlisted) > 1) "s" else "",
+           " in `images` ", if (length(unlisted) > 1) "are" else "is", " not in the photo list and ",
+           if (length(unlisted) > 1) "are" else "is", " skipped, e.g. ", basename(photos$file[unlisted[1]]), "\n",
+           sep = "")
+    extra <- photos[unlisted, , drop = FALSE]
+    extra$status <- "not in list"
+    out <- rbind(out, extra)
+  }
+  rownames(out) <- NULL
+  out
+}
+
+bb_image_read_map <- function(map) {
+  if (is.data.frame(map)) return(as.data.frame(map, stringsAsFactors = FALSE))
+  if (!is.character(map) || length(map) != 1) {
+    stop("`map` must be an Excel or CSV file, or a data frame.", call. = FALSE)
+  }
+  if (!file.exists(map)) stop("Photo list not found: ", map, call. = FALSE)
+  ext <- tolower(tools::file_ext(map))
+  if (ext %in% c("xlsx", "xls")) return(as.data.frame(readxl::read_excel(map, col_types = "text")))
+  if (ext %in% c("csv", "txt", "tsv")) {
+    return(utils::read.table(map, header = TRUE, sep = if (ext == "csv") "," else "\t", quote = "\"",
+                             colClasses = "character", check.names = FALSE, comment.char = "",
+                             strip.white = TRUE, na.strings = c("", "NA")))
+  }
+  stop("The photo list must be an .xlsx, .xls or .csv file.", call. = FALSE)
 }
 
 bb_image_mime <- function(file) {
@@ -338,6 +460,18 @@ bb_image_units <- function(con, trials, stems, given) {
     units <- c(units, bb_search_names(con, "observationunits", "observationUnitNames", "observationUnitName", extra,
                                       batch = getOption("breedtools.plot_batch", 200), label = "plot names",
                                       id_field = "observationUnitDbId"))
+    # Names that are not plots or plants: accessions (germplasmDbId is the
+    # stock id, which Breedbase links photos to like a plot).
+    rest <- setdiff(extra, names(units))
+    if (length(rest)) {
+      acc <- stats::setNames(bb_germplasm_ids(con, rest), rest)
+      acc <- acc[!is.na(acc) & nzchar(acc)]
+      if (length(acc)) {
+        bt_say("  [OK]   ", length(acc), " stock name", if (length(acc) > 1) "s are accessions" else " is an accession",
+               "\n", sep = "")
+        units <- c(units, acc)
+      }
+    }
   }
   units
 }

@@ -24,6 +24,10 @@ fake_image_server <- function(slow_put = character(0)) {
     if (path == "search/observationunits") {
       return(ok(Filter(function(u) u$observationUnitName %in% unlist(body$observationUnitNames), units)))
     }
+    if (path == "search/germplasm") {
+      acc <- list(list(germplasmDbId = "900", germplasmName = "TMEB419"))
+      return(ok(Filter(function(g) g$germplasmName %in% unlist(body$germplasmNames), acc)))
+    }
     if (path == "search/variables") {
       hits <- if ("RootPhoto" %in% unlist(body$observationVariableNames)) {
         list(list(observationVariableDbId = "77", observationVariableName = "RootPhoto|CO_334:0000777"))
@@ -160,4 +164,39 @@ test_that("photos of a Field Book export are saved on the plot and trait the exp
     expect_true(all(vapply(fake$state$images, function(im) identical(unlist(im$descriptiveOntologyTerms), "77"),
                            logical(1))))
   })
+})
+
+test_that("photos: a photo list (stock_name, file_name) links the files of a zip to plots and accessions", {
+  skip_if_not_installed("httr2")
+  old <- options(breedtools.retry_pause = 0)
+  on.exit(options(old), add = TRUE)
+  dir <- file.path(tempfile("list_"), "pics")
+  dir.create(dir, recursive = TRUE)
+  for (n in c("IMG_0001.jpg", "IMG_0002.JPG", "IMG_0003.jpg", "IMG_0004.jpg")) writeBin(as.raw(1:50), file.path(dir, n))
+  zip_file <- tempfile(fileext = ".zip")
+  withr::with_dir(dirname(dir), utils::zip(zip_file, "pics", flags = "-rq"))
+  xlsx <- test_path("fixtures", "photo_list.xlsx")   # stock_name, file_name; no trait column
+  fake <- fake_image_server()
+  con <- structure(list(url = "https://bb.example.org", token = "TOKEN123"), class = "breedbase_connection")
+  httr2::with_mocked_responses(fake$mock, {
+    out <- paste(capture_msgs(dry <- save_breedbase_images(zip_file, con, map = xlsx, dry_run = TRUE)), collapse = "\n")
+    expect_match(out, "1 stock name is an accession", fixed = TRUE)
+    expect_match(out, "IMG_9999.jpg", fixed = TRUE)
+    expect_match(out, "stock 'NOPE' not found", fixed = TRUE)
+    expect_match(out, "IMG_0004.jpg", fixed = TRUE)
+    st <- stats::setNames(dry$status, paste(basename(dry$file), dry$plot_name))
+    expect_equal(unname(st[c("IMG_0001.jpg T1_G1_1_1", "IMG_0002.JPG TMEB419", "IMG_0001.jpg TMEB419",
+                             "IMG_0003.jpg NOPE", "IMG_9999.jpg T1_G2_1_1")]),
+                 c("to save", "to save", "to save", "no plot", "no file"))
+    expect_equal(dry$status[basename(dry$file) == "IMG_0004.jpg"], "not in list")
+    expect_length(fake$state$images, 0)
+
+    capture_msgs(res <- save_breedbase_images(zip_file, con, map = xlsx, confirm = FALSE))
+    expect_equal(sum(res$status == "saved"), 3)
+    units <- vapply(fake$state$images, `[[`, "", "observationUnitDbId")
+    expect_equal(sort(unname(units)), c("11", "900", "900"))
+  })
+  # Without a connection, the list alone is read.
+  capture_msgs(off <- save_breedbase_images(zip_file, map = xlsx, dry_run = TRUE))
+  expect_equal(off$plot_name[basename(off$file) == "IMG_0002.JPG"], "TMEB419")
 })

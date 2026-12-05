@@ -227,6 +227,34 @@ The dry run lists every photo that matches no plot, with the closest plot
 names, and the photo traits Breedbase does not have. Photos already saved
 are not sent again, so a cut-off upload continues when run again.
 
+Photos with any names can be loaded from a photo list, like Breedbase's
+`load_images.pl`: an Excel (or CSV) file with columns `stock_name` and
+`file_name`, and a zip (or folder) with the photos. The stocks (plots,
+plants or accessions) must already be in Breedbase. A `trait` column is
+optional; without it the photos are saved on the stock alone.
+
+The first sheet of the Excel file, with the column names in the first row:
+
+| stock_name | file_name | trait (optional) |
+|---|---|---|
+| AYT_2026_Ibadan_G1_1_1 | IMG_0001.jpg | |
+| AYT_2026_Ibadan_G1_1_2 | IMG_0002.jpg | root photo |
+| TMEB419 | IMG_0003.jpg | |
+
+- `stock_name`: a plot, plant or accession name, exactly as in Breedbase.
+- `file_name`: the photo's file name in the zip, with or without the
+  extension (`.jpg`, `.png`, `.gif`); upper or lower case does not matter,
+  and subfolders of the zip are searched.
+- `trait`: a trait that exists in Breedbase, to link the photo to it.
+
+```r
+save_breedbase_images("photos.zip", con, map = "photo_list.xlsx", dry_run = TRUE)
+save_breedbase_images("photos.zip", con, map = "photo_list.xlsx")
+```
+
+The dry run lists the stock names not found, the files of the list missing
+from the zip, and the photos of the zip that are not on the list.
+
 ## Genotyping data (VCF or DArTseq)
 
 One call creates the genotyping project and protocol and loads the
@@ -489,7 +517,7 @@ phenotype_template(rc, traits = "fresh root yield")      # uses the stored plot 
 |---|---|
 | `breedbase_phenotypes()` | Reads phenotypes of trials by trial and trait name |
 | `save_breedbase_phenotypes()` | Saves phenotypes by plot and trait name |
-| `save_breedbase_images()` | Saves Field Book photos (folder or zip) on their plots, linked to their traits; skips photos already saved |
+| `save_breedbase_images()` | Saves Field Book photos (folder or zip) on their plots, linked to their traits, or photos named in a list (`stock_name`, `file_name`) on plots, plants or accessions; skips photos already saved |
 | `save_breedbase_genotypes()` | Creates the genotyping project and protocol and loads a VCF or DArTseq report in one call; `dry_run = TRUE` checks every name first |
 | `save_breedbase_first_stage()` | Saves first-stage plot values as a trait of the field plots |
 | `save_breedbase_analysis()` | Saves results as a Breedbase analysis, of plots (first stage) or accessions (second stage) |
